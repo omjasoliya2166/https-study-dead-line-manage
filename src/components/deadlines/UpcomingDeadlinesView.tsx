@@ -50,7 +50,7 @@ export const UpcomingDeadlinesView: React.FC = () => {
   const sections = [
     { title: 'Due Today', tasks: todayTasks, color: 'text-amber-500', badge: 'Critical Attention', bg: 'bg-amber-500/10' },
     { title: 'Due Tomorrow', tasks: tomorrowTasks, color: 'text-indigo-500', badge: 'High Priority', bg: 'bg-indigo-500/10' },
-    { title: 'This Week', tasks: thisWeekTasks, color: 'text-ink dark:text-bg', badge: 'Upcoming', bg: 'bg-ink-faint dark:bg-ink0/10' },
+    { title: 'This Week', tasks: thisWeekTasks, color: 'text-ink dark:text-bg', badge: 'Upcoming', bg: 'bg-slate-500/10' },
     { title: 'Next Week', tasks: nextWeekTasks, color: 'text-purple-500', badge: 'On Horizon', bg: 'bg-purple-500/10' },
     { title: 'Later & Future Submissions', tasks: laterTasks, color: 'text-ink-muted', badge: 'Planned', bg: 'bg-ink-muted/10' }
   ];

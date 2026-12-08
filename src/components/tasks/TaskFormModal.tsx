@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Plus,
@@ -52,6 +52,12 @@ export const TaskFormModal: React.FC = () => {
   const [authorError, setAuthorError] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isCreateTaskModalOpen && !subjectId && subjects[0]?.id) {
+      setSubjectId(subjects[0].id);
+    }
+  }, [isCreateTaskModalOpen, subjectId, subjects]);
 
   if (!isCreateTaskModalOpen) return null;
 
@@ -415,10 +421,20 @@ export const TaskFormModal: React.FC = () => {
                 required
                 placeholder="Enter CR passcode"
                 value={annPasscode}
-                onChange={e => setAnnPasscode(e.target.value)}
+                onChange={e => {
+                  setAnnPasscode(e.target.value);
+                  if (authorError) setAuthorError('');
+                }}
                 className="w-full px-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none"
               />
             </div>
+
+            {authorError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{authorError}</span>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--border-subtle)]">
               <button

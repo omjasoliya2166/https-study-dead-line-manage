@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -28,6 +28,7 @@ import {
 import { useTasks } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
 import { rosterService, AuthorizedStudent } from '../../lib/authorizedRoster';
+import { supabaseService } from '../../services/supabaseService';
 
 export const AdminPortalModal: React.FC = () => {
   const {
@@ -77,6 +78,40 @@ export const AdminPortalModal: React.FC = () => {
   const [studentActionSuccess, setStudentActionSuccess] = useState('');
   const [studentActionError, setStudentActionError] = useState('');
 
+  useEffect(() => {
+    if (!isUnlockAdminModalOpen || !isAdmin || activeTab !== 'roster') return;
+    let cancelled = false;
+    const loadRoster = async () => {
+      try {
+        if (supabaseService.isAvailable()) {
+          const cloudStudents = await supabaseService.fetchAuthorizedStudents();
+          if (!cancelled && cloudStudents.length > 0) {
+            setRosterList(cloudStudents);
+            setRegisteredUsersCount(cloudStudents.filter((s: any) => s.isRegistered).length);
+            return;
+          }
+        }
+        const res = await fetch('/api/auth/users');
+        if (res.ok) {
+          const users = await res.json();
+          if (!cancelled && Array.isArray(users) && users.length > 0) {
+            const mapped: AuthorizedStudent[] = users.map((u: any) => ({
+              studentId: u.studentId,
+              fullName: u.fullName,
+              registrationCode: 'MSCIT2026',
+              isRegistered: true,
+              registeredAt: u.registeredAt
+            }));
+            setRosterList(mapped);
+            setRegisteredUsersCount(mapped.length);
+          }
+        }
+      } catch {}
+    };
+    loadRoster();
+    return () => { cancelled = true; };
+  }, [isUnlockAdminModalOpen, isAdmin, activeTab]);
+
   if (!isUnlockAdminModalOpen) return null;
 
   const handleAdminLogin = async (e: React.FormEvent) => {
@@ -87,18 +122,19 @@ export const AdminPortalModal: React.FC = () => {
     const username = adminUsernameInput.trim().toLowerCase();
     const pass = adminPasswordInput.trim();
 
-    if ((username === 'admin' || username === 'iamcr') && (pass === 'mscit2026' || pass === 'admin' || pass === 'iamcr')) {
-      const res = await loginAdmin('mscit2026');
+    if (username !== 'admin' && username !== 'iamcr') {
       setIsLoading(false);
-      if (res.success) {
-        setAdminUsernameInput('');
-        setAdminPasswordInput('');
-      } else {
-        setErrorMsg(res.message || 'Authentication failed');
-      }
+      setErrorMsg('Invalid Username. Please enter "admin".');
+      return;
+    }
+
+    const res = await loginAdmin(pass);
+    setIsLoading(false);
+    if (res.success) {
+      setAdminUsernameInput('');
+      setAdminPasswordInput('');
     } else {
-      setIsLoading(false);
-      setErrorMsg('Invalid Credentials. Username: admin | Password: mscit2026');
+      setErrorMsg(res.message || 'Invalid Credentials. Username: admin | Password: mscit2026');
     }
   };
 
@@ -118,33 +154,61 @@ export const AdminPortalModal: React.FC = () => {
     setAnnContent('');
   };
 
-  const handleAddStudent = (e: React.FormEvent) => {
+  const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     setStudentActionSuccess('');
     setStudentActionError('');
 
-    if (!newStudentId.trim() || !newStudentName.trim()) {
+    const cleanId = newStudentId.trim().toUpperCase();
+    const cleanName = newStudentName.trim();
+    if (!cleanId || !cleanName) {
       setStudentActionError('Roll Number and Full Name are required.');
       return;
     }
 
-    const added = rosterService.addAuthorizedStudent(newStudentId.trim(), newStudentName.trim());
+    if (supabaseService.isAvailable()) {
+      const ok = await supabaseService.upsertAuthorizedStudent({
+        studentId: cleanId,
+        fullName: cleanName,
+        registrationCode: 'MSCIT2026',
+        isRegistered: false
+      });
+      if (ok) {
+        const refreshed = await supabaseService.fetchAuthorizedStudents();
+        setRosterList(refreshed);
+        setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
+        setStudentActionSuccess(`Student ${cleanName} (${cleanId}) added to Supabase roster.`);
+        setNewStudentId('');
+        setNewStudentName('');
+      } else {
+        setStudentActionError('Failed to save student to Supabase roster.');
+      }
+      return;
+    }
+
+    const added = rosterService.addAuthorizedStudent(cleanId, cleanName);
     if (added) {
       setRosterList(rosterService.getRoster());
-      setStudentActionSuccess(`Student ${newStudentName.trim()} (${newStudentId.trim().toUpperCase()}) added to roster.`);
+      setStudentActionSuccess(`Student ${cleanName} (${cleanId}) added to roster.`);
       setNewStudentId('');
       setNewStudentName('');
     } else {
-      setStudentActionError(`Student ID "${newStudentId.trim().toUpperCase()}" already exists in roster.`);
+      setStudentActionError(`Student ID "${cleanId}" already exists in roster.`);
     }
   };
 
-  const handleDeleteStudent = (studentId: string, name: string) => {
-    if (confirm(`Remove student ${name} (${studentId}) from authorized roster?`)) {
-      rosterService.deleteAuthorizedStudent(studentId);
-      setRosterList(rosterService.getRoster());
-      setRegisteredUsersCount(rosterService.getRegisteredStudents().length);
+  const handleDeleteStudent = async (studentId: string, name: string) => {
+    if (!confirm(`Remove student ${name} (${studentId}) from authorized roster?`)) return;
+    if (supabaseService.isAvailable()) {
+      await supabaseService.deleteAuthorizedStudent(studentId);
+      const refreshed = await supabaseService.fetchAuthorizedStudents();
+      setRosterList(refreshed);
+      setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
+      return;
     }
+    rosterService.deleteAuthorizedStudent(studentId);
+    setRosterList(rosterService.getRoster());
+    setRegisteredUsersCount(rosterService.getRegisteredStudents().length);
   };
 
   const handleResetStudent = (studentId: string, name: string) => {

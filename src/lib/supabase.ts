@@ -39,6 +39,13 @@ export const getSupabaseConfig = () => {
     if (typeof localStorage !== 'undefined') {
       customUrl = localStorage.getItem('custom_supabase_url') || '';
       customKey = localStorage.getItem('custom_supabase_key') || '';
+      // Auto-purge stale decommissioned project URL if cached in localStorage
+      if (customUrl.includes('yjkdrshmiswnocfhmshw.supabase.co')) {
+        localStorage.removeItem('custom_supabase_url');
+        localStorage.removeItem('custom_supabase_key');
+        customUrl = '';
+        customKey = '';
+      }
     }
   } catch {}
 

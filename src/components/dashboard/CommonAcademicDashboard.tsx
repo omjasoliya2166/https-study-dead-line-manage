@@ -67,7 +67,9 @@ export const CommonAcademicDashboard: React.FC<CommonAcademicDashboardProps> = (
   const parseTaskTime = (t: Task) => {
     const [h, m] = (t.dueTime || '23:59').split(':').map(Number);
     const [y, mon, d] = t.dueDate.split('-').map(Number);
-    return new Date(y, mon - 1, d, h || 23, m || 59).getTime();
+    const safeH = typeof h === 'number' && !isNaN(h) ? h : 23;
+    const safeM = typeof m === 'number' && !isNaN(m) ? m : 59;
+    return new Date(y, mon - 1, d, safeH, safeM).getTime();
   };
 
   const overdueTasks = sharedTasks.filter(t => {
@@ -152,7 +154,7 @@ export const CommonAcademicDashboard: React.FC<CommonAcademicDashboardProps> = (
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-ink dark:bg-ink-faint text-bg dark:text-ink/10 dark:bg-ink-faint dark:bg-ink0/10 border-[1.5px] border-blue-600/20 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-400">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 border-[1.5px] border-blue-600/20 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-400">
                 <BookOpen className="h-3.5 w-3.5" />
                 ACADEMIC DASHBOARD
               </span>
@@ -551,7 +553,7 @@ export const CommonAcademicDashboard: React.FC<CommonAcademicDashboardProps> = (
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b-[1.5px] border-ink-faint dark:border-ink-faint pb-2">
               <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-ink-faint dark:bg-ink0" />
+                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
                 <h3 className="text-xs font-black uppercase tracking-wider text-ink dark:text-bg dark:text-blue-400">
                   ⚡ Due in 2 to 3 Days ({tierHigh.length})
                 </h3>

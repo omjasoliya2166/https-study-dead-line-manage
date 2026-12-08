@@ -45,8 +45,10 @@ export function getNormalizedProf(code?: string, name?: string, id?: string): st
 export function getTaskDueDateTime(dueDate: string, dueTime?: string): Date {
   const time = dueTime && dueTime.trim() ? dueTime : '23:59';
   const [hours, minutes] = time.split(':').map(Number);
-  const [year, month, day] = dueDate.split('-').map(Number);
-  return new Date(year, month - 1, day, hours || 23, minutes || 59, 0, 0);
+  const [year, month, day] = (dueDate || getTodayStr()).split('-').map(Number);
+  const safeHour = typeof hours === 'number' && !isNaN(hours) ? hours : 23;
+  const safeMinute = typeof minutes === 'number' && !isNaN(minutes) ? minutes : 59;
+  return new Date(year, month - 1, day, safeHour, safeMinute, 0, 0);
 }
 
 /**

@@ -123,8 +123,8 @@ app.post('/api/config/supabase', (req, res) => {
     process.env.VITE_SUPABASE_ANON_KEY = cleanKey;
 
     return res.json({ success: true, message: 'Supabase configuration saved to .env' });
-  } catch (err) {
-    return res.status(500).json({ error: 'Failed to update .env: ' + err.message });
+  } catch (err: any) {
+    return res.status(500).json({ error: 'Failed to update .env: ' + (err?.message || String(err)) });
   }
 });
 

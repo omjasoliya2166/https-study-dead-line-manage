@@ -23,6 +23,11 @@
   --color-emerald-500: #10b981;
   --color-rose-500: #f43f5e;
   --color-amber-500: #f59e0b;
+
+  --color-bg: #f8fafc;
+  --color-ink: #0f172a;
+  --color-ink-faint: #cbd5e1;
+  --color-ink-muted: #64748b;
 }
 
 @custom-variant dark (&:where(.dark, .dark *));

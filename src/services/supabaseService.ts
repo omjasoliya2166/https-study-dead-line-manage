@@ -90,35 +90,36 @@ const mapTaskFromDb = (row: any): Task => ({
 const mapTaskToDb = (t: Partial<Task>): any => ({
   id: t.id,
   title: t.title,
-  description: t.description,
-  type: t.type,
-  subject_id: t.subjectId,
-  group_id: t.groupId,
-  group_name: t.groupName,
-  created_by_id: t.createdById,
-  created_by_name: t.createdByName,
+  description: t.description ?? '',
+  type: t.type ?? 'assignment',
+  subject_id: t.subjectId ?? null,
+  group_id: t.groupId ?? null,
+  group_name: t.groupName ?? null,
+  created_by_id: t.createdById ?? 'student',
+  created_by_name: t.createdByName ?? 'Student',
   assigned_to_ids: t.assignedToIds || [],
   due_date: t.dueDate,
-  due_time: t.dueTime,
-  priority: t.priority,
-  status: t.status,
-  progress: t.progress,
-  difficulty: t.difficulty,
-  estimated_duration_minutes: t.estimatedDurationMinutes,
-  actual_duration_minutes: t.actualDurationMinutes,
+  due_time: t.dueTime ?? '23:59',
+  priority: t.priority ?? 'medium',
+  status: t.status ?? 'not_started',
+  progress: t.progress ?? 0,
+  difficulty: t.difficulty ?? null,
+  estimated_duration_minutes: t.estimatedDurationMinutes ?? null,
+  actual_duration_minutes: t.actualDurationMinutes ?? null,
   tags: t.tags || [],
   subtasks: t.subtasks || [],
   attachments: t.attachments || [],
   comments: t.comments || [],
   dependencies: t.dependencies || [],
   reminders: t.reminders || [],
-  recurring: t.recurring,
-  notify_target: t.notifyTarget,
-  is_verified_official: t.isVerifiedOfficial,
-  is_pinned: t.isPinned,
-  official_note: t.officialNote,
+  recurring: t.recurring ?? 'none',
+  notify_target: t.notifyTarget ?? 'everyone',
+  is_verified_official: Boolean(t.isVerifiedOfficial),
+  is_pinned: Boolean(t.isPinned),
+  official_note: t.officialNote ?? null,
+  created_at: t.createdAt || new Date().toISOString(),
   updated_at: new Date().toISOString(),
-  completed_at: t.completedAt
+  completed_at: t.completedAt ?? null
 });
 
 let isCloudReachable: boolean = false;
@@ -681,22 +682,26 @@ export const supabaseService = {
 
     const cleanInput = identifier.trim();
 
-    // Admin special case
+    // Admin special case: authenticate with Supabase Auth admin@mscit.edu to receive a real JWT
     if (cleanInput.toLowerCase() === 'admin' || cleanInput.toLowerCase() === 'cr admin') {
-      if (password === 'mscit2026' || password === 'iamcr') {
+      const { data: adminAuth, error: adminErr } = await client.auth.signInWithPassword({
+        email: 'admin@mscit.edu',
+        password
+      });
+      if (!adminErr && adminAuth.user) {
         return {
           success: true,
           user: {
-            id: 'usr_admin',
+            id: adminAuth.user.id,
             studentId: 'admin',
-            fullName: 'CR Admin',
-            email: 'admin@mscit.edu',
-            role: 'cr_admin',
-            registeredAt: new Date().toISOString()
+            fullName: adminAuth.user.user_metadata?.full_name || 'CR Admin',
+            email: adminAuth.user.email || 'admin@mscit.edu',
+            role: 'cr_admin' as const,
+            registeredAt: adminAuth.user.created_at || new Date().toISOString()
           }
         };
       }
-      return { success: false, error: 'Invalid admin password' };
+      return { success: false, error: adminErr?.message || 'Invalid admin password' };
     }
 
     // Step 1: Check if input matches a Student ID in authorized_students table
@@ -706,7 +711,7 @@ export const supabaseService = {
     try {
       const { data: byId } = await client
         .from('authorized_students')
-        .select('*')
+        .select('student_id, full_name, is_registered')
         .ilike('student_id', cleanInput)
         .limit(1);
 
@@ -717,7 +722,7 @@ export const supabaseService = {
         // Step 2: Check if input matches Full Name
         const { data: byName } = await client
           .from('authorized_students')
-          .select('*')
+          .select('student_id, full_name, is_registered')
           .ilike('full_name', cleanInput);
 
         if (byName && byName.length > 1) {
@@ -745,6 +750,8 @@ export const supabaseService = {
       let friendlyError = authError.message;
       if (authError.message?.includes('Invalid path specified in request URL') || (authError as any).code === 'PGRST125') {
         friendlyError = 'Supabase Cloud API endpoint is misconfigured or tables are not initialized.';
+      } else if (authError.message?.toLowerCase().includes('email not confirmed')) {
+        friendlyError = 'Account exists in Supabase, but email confirmation is enabled in Supabase Auth settings. Disable "Confirm email" under Authentication -> Providers -> Email.';
       }
       return { success: false, error: friendlyError };
     }
@@ -774,38 +781,37 @@ export const supabaseService = {
     const cleanName = input.fullName.trim();
     const email = `${cleanId.toLowerCase()}@mscit.edu`;
 
-    // 1. Sign up user in Supabase Auth
-    const { data: authData, error: authErr } = await client.auth.signUp({
-      email,
-      password: input.password,
-      options: {
-        data: {
-          student_id: cleanId,
-          full_name: cleanName
-        }
-      }
+    // 1. Register confirmed student account in Supabase via RPC (avoids synthetic email domain & rate limit errors)
+    const { data: rpcData, error: rpcErr } = await client.rpc('portal_register_student', {
+      p_student_id: cleanId,
+      p_full_name: cleanName,
+      p_password: input.password,
+      p_registration_code: input.registrationCode || 'MSCIT2026'
     });
 
-    if (authErr) {
-      return { success: false, error: authErr.message };
+    if (rpcErr) {
+      return { success: false, error: rpcErr.message };
     }
 
-    // 2. Persist in authorized_students table in Supabase
-    try {
-      await client.from('authorized_students').upsert({
-        student_id: cleanId,
-        full_name: cleanName,
-        registration_code: input.registrationCode || 'MSCIT2026',
-        is_registered: true,
-        registered_at: new Date().toISOString()
-      });
-    } catch {}
+    if (!rpcData?.success) {
+      return { success: false, error: rpcData?.error || 'Registration failed.' };
+    }
+
+    // 2. Sign in immediately so the browser holds a genuine Supabase Auth JWT session
+    const { data: authData, error: signInErr } = await client.auth.signInWithPassword({
+      email,
+      password: input.password
+    });
+
+    if (signInErr) {
+      return { success: false, error: signInErr.message };
+    }
 
     const authUser = authData.user;
     return {
       success: true,
       user: {
-        id: authUser?.id || `usr_${cleanId}`,
+        id: authUser?.id || rpcData.id || `usr_${cleanId}`,
         studentId: cleanId,
         fullName: cleanName,
         email,
@@ -815,11 +821,33 @@ export const supabaseService = {
     };
   },
 
+  async resetPasswordWithSupabase(input: { identifier: string; registrationCode: string; newPassword: string }): Promise<{ success: boolean; error?: string }> {
+    const client = getClient();
+    if (!client) return { success: false, error: 'Supabase is not configured' };
+
+    const { data: rpcData, error: rpcErr } = await client.rpc('portal_reset_password', {
+      p_identifier: input.identifier.trim(),
+      p_registration_code: input.registrationCode.trim(),
+      p_new_password: input.newPassword
+    });
+
+    if (rpcErr) {
+      return { success: false, error: rpcErr.message };
+    }
+
+    if (!rpcData?.success) {
+      return { success: false, error: rpcData?.error || 'Password reset failed.' };
+    }
+
+    return { success: true };
+  },
+
   // --- Realtime Subscriptions ---
   subscribeToChanges(table: string, onChange: () => void) {
-    if (!this.isAvailable()) return () => {};
+    const client = getClient();
+    if (!this.isAvailable() || !client) return () => {};
 
-    const channel = supabase!
+    const channel = client
       .channel(`public:${table}`)
       .on('postgres_changes', { event: '*', schema: 'public', table }, () => {
         onChange();
@@ -827,7 +855,10 @@ export const supabaseService = {
       .subscribe();
 
     return () => {
-      getClient()!.removeChannel(channel);
+      const currentClient = getClient();
+      if (currentClient) {
+        currentClient.removeChannel(channel);
+      }
     };
   }
 };

@@ -111,7 +111,7 @@ export const ThisWeekView: React.FC = () => {
                       className={`p-2.5 rounded-none border-[1.5px] text-xs cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-all ${
                         isDone
                           ? 'bg-ink-faint dark:bg-ink/60 border-ink-faint dark:border-ink-faint opacity-60'
-                          : 'bg-bg dark:bg-ink-850 border-ink-faint dark:border-ink-750 shadow-none'
+                          : 'bg-bg dark:bg-slate-800 border-ink-faint dark:border-slate-700 shadow-none'
                       }`}
                     >
                       {subject && (

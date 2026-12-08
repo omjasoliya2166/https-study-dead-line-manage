@@ -63,7 +63,10 @@ export const DashboardView: React.FC<{ onNavigate?: (view: string) => void }> = 
     try {
       const [year, month, day] = task.dueDate.split('-').map(Number);
       const [hour, min] = (task.dueTime || '23:59').split(':').map(Number);
-      return new Date(year, month - 1, day, hour, min).getTime();
+      const safeH = typeof hour === 'number' && !isNaN(hour) ? hour : 23;
+      const safeM = typeof min === 'number' && !isNaN(min) ? min : 59;
+      const ms = new Date(year, month - 1, day, safeH, safeM).getTime();
+      return isNaN(ms) ? nowMs : ms;
     } catch {
       return nowMs;
     }

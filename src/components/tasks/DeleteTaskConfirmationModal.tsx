@@ -159,7 +159,7 @@ export const DeleteTaskConfirmationModal: React.FC<DeleteTaskConfirmationModalPr
                   }}
                   autoFocus
                   placeholder="Enter passcode"
-                  className={`w-full rounded-none border-[1.5px] bg-bg dark:bg-ink px-3.5 py-2.5 pr-10 text-sm font-medium text-ink dark:text-white focus:outline-hidden transition-all ${
+                  className={`w-full rounded-none border-[1.5px] bg-bg dark:bg-ink px-3.5 py-2.5 pr-10 text-sm font-medium text-ink dark:text-white focus:outline-none transition-all ${
                     error
                       ? 'border-rose-500 ring-2 ring-rose-500/20'
                       : 'border-ink-faint dark:border-ink-faint focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
@@ -168,7 +168,7 @@ export const DeleteTaskConfirmationModal: React.FC<DeleteTaskConfirmationModalPr
                 <button
                   type="button"
                   onClick={() => setShowPasscode(!showPasscode)}
-                  className="absolute right-2.5 top-1/2 -tranink-y-1/2 p-1 text-ink-muted hover:text-ink-muted dark:hover:text-bg"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink dark:hover:text-bg"
                   tabIndex={-1}
                 >
                   {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -189,7 +189,7 @@ export const DeleteTaskConfirmationModal: React.FC<DeleteTaskConfirmationModalPr
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink text-xs font-bold text-ink-muted dark:text-ink-muted hover:bg-bg dark:hover:bg-ink-750 transition-colors"
+              className="px-4 py-2 rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink text-xs font-bold text-ink-muted dark:text-ink-muted hover:bg-bg dark:hover:bg-slate-800 transition-colors"
             >
               Cancel
             </button>

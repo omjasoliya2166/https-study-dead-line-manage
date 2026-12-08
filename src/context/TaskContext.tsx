@@ -21,6 +21,7 @@ import {
 } from '../lib/webNotifications';
 import { storage, StorageKeys } from '../services/storageService';
 import { supabaseService } from '../services/supabaseService';
+import { isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import {
   ActivityLog,
@@ -220,17 +221,23 @@ const TaskContext = createContext<TaskContextType | undefined>(undefined);
 // ============================================================
 
 export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAdmin, user: authUser, isAuthenticated } = useAuth();
+  const { isAdmin, user: authUser, isAuthenticated, unlockAdmin, lockAdmin } = useAuth();
 
-  // Run migration on first mount & update professor names to user specified values
+  const cloudOnlyMode = isSupabaseConfigured();
+
+  // Run migration on first mount & update professor names only in local fallback mode
   useEffect(() => {
+    if (cloudOnlyMode) {
+      // Ensure stale localStorage task/subject caches are never used when Supabase DB is active
+      storage.clearAll();
+      return;
+    }
     storage.migrateLegacy();
     setSubjects(prev =>
       prev.map(s => {
         const targetProf = getNormalizedProf(s.code, s.name, s.id);
         if (targetProf) {
           const updated = { ...s, teacherName: targetProf, professor: targetProf };
-          if (isAdmin && supabaseService.isAvailable()) supabaseService.upsertSubject(updated);
           return updated;
         }
         return s;
@@ -242,35 +249,36 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const targetProf = getNormalizedProf(slot.subjectCode, slot.subjectName, slot.subjectId);
         if (targetProf) {
           const updated = { ...slot, professor: targetProf };
-          if (isAdmin && supabaseService.isAvailable()) supabaseService.upsertTimetableSlot(updated);
           return updated;
         }
         return slot;
       })
     );
-  }, [isAdmin]);
+  }, [cloudOnlyMode]);
 
   // ---- State ----
   const [isSupabaseConnected, setIsSupabaseConnected] = useState<boolean>(false);
-  const [tasks, setTasks] = useState<Task[]>(() => storage.get(StorageKeys.TASKS, INITIAL_TASKS));
+  const [tasks, setTasks] = useState<Task[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.TASKS, INITIAL_TASKS)));
   const [subjects, setSubjects] = useState<Subject[]>(() => {
+    if (cloudOnlyMode) return [];
     const raw = storage.get(StorageKeys.SUBJECTS, INITIAL_SUBJECTS);
     return raw.map(s => {
       const p = getNormalizedProf(s.code, s.name, s.id) || s.professor || s.teacherName || '';
       return { ...s, teacherName: p, professor: p };
     });
   });
-  const [notifications, setNotifications] = useState<AppNotification[]>(() => storage.get(StorageKeys.NOTIFICATIONS, INITIAL_NOTIFICATIONS));
-  const [activities, setActivities] = useState<ActivityLog[]>(() => storage.get(StorageKeys.ACTIVITIES, INITIAL_ACTIVITY));
-  const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => storage.get(StorageKeys.FOCUS_SESSIONS, []));
-  const [announcements, setAnnouncements] = useState<ClassAnnouncement[]>(() => storage.get(StorageKeys.ANNOUNCEMENTS, INITIAL_ANNOUNCEMENTS));
-  const [exams, setExams] = useState<Exam[]>(() => storage.get(StorageKeys.EXAMS, getInitialExams()));
-  const [goals, setGoals] = useState<Goal[]>(() => storage.get(StorageKeys.GOALS, getInitialGoals()));
-  const [notes, setNotes] = useState<Note[]>(() => storage.get(StorageKeys.NOTES, []));
-  const [resources, setResources] = useState<Resource[]>(() => storage.get(StorageKeys.RESOURCES, []));
-  const [revisionTopics, setRevisionTopics] = useState<RevisionTopic[]>(() => storage.get(StorageKeys.REVISION_TOPICS, []));
-  const [dailyPlans, setDailyPlans] = useState<DailyPlan[]>(() => storage.get(StorageKeys.DAILY_PLANS, []));
+  const [notifications, setNotifications] = useState<AppNotification[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.NOTIFICATIONS, INITIAL_NOTIFICATIONS)));
+  const [activities, setActivities] = useState<ActivityLog[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.ACTIVITIES, INITIAL_ACTIVITY)));
+  const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.FOCUS_SESSIONS, [])));
+  const [announcements, setAnnouncements] = useState<ClassAnnouncement[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.ANNOUNCEMENTS, INITIAL_ANNOUNCEMENTS)));
+  const [exams, setExams] = useState<Exam[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.EXAMS, getInitialExams())));
+  const [goals, setGoals] = useState<Goal[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.GOALS, getInitialGoals())));
+  const [notes, setNotes] = useState<Note[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.NOTES, [])));
+  const [resources, setResources] = useState<Resource[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.RESOURCES, [])));
+  const [revisionTopics, setRevisionTopics] = useState<RevisionTopic[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.REVISION_TOPICS, [])));
+  const [dailyPlans, setDailyPlans] = useState<DailyPlan[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.DAILY_PLANS, [])));
   const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>(() => {
+    if (cloudOnlyMode) return [];
     const raw = storage.get(StorageKeys.TIMETABLE, INITIAL_TIMETABLE_SLOTS);
     return raw.map(slot => {
       const p = getNormalizedProf(slot.subjectCode, slot.subjectName, slot.subjectId) || slot.professor || '';
@@ -289,15 +297,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isUnlockAdminModalOpen, setIsUnlockAdminModalOpen] = useState(false);
   const adminRole = 'Class Representative (CR)';
 
-  // Admin privileges come exclusively from the trusted Supabase app_metadata role.
-  // A local PIN or localStorage flag must never grant database write permissions.
-  const loginAdmin = async (_pin: string): Promise<{ success: boolean; message?: string }> => ({
-    success: isAdmin,
-    message: isAdmin ? undefined : 'Admin access requires a Supabase account with the trusted admin or cr role.'
-  });
+  const loginAdmin = async (pin: string): Promise<{ success: boolean; message?: string }> => {
+    return unlockAdmin(pin);
+  };
 
   const logoutAdmin = () => {
-    // Admin mode ends only when the Supabase Auth session is signed out.
+    lockAdmin();
   };
 
   const pinTask = (taskId: string) => {
@@ -305,7 +310,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prev.map(t => {
         if (t.id === taskId) {
           const updated = { ...t, isPinned: !t.isPinned, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertTask(updated);
+          if (supabaseService.isAvailable()) {
+            supabaseService.upsertTask(updated);
+          } else if (!cloudOnlyMode) {
+            fetch(`/api/tasks/${taskId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ isPinned: updated.isPinned })
+            }).catch(() => {});
+          }
           return updated;
         }
         return t;
@@ -323,7 +336,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             officialNote: !t.isVerifiedOfficial ? (officialNote || 'Official Deadline') : undefined,
             updatedAt: new Date().toISOString()
           };
-          if (supabaseService.isAvailable()) supabaseService.upsertTask(updated);
+          if (supabaseService.isAvailable()) {
+            supabaseService.upsertTask(updated);
+          } else if (!cloudOnlyMode) {
+            fetch(`/api/tasks/${taskId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                isVerifiedOfficial: updated.isVerifiedOfficial,
+                officialNote: updated.officialNote
+              })
+            }).catch(() => {});
+          }
           return updated;
         }
         return t;
@@ -336,19 +360,20 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [browserNotificationPermission, setBrowserNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => getBrowserNotificationPermission());
 
   // ---- Persistence & Supabase Sync ----
-  useEffect(() => { storage.set(StorageKeys.TASKS, tasks); }, [tasks]);
-  useEffect(() => { storage.set(StorageKeys.SUBJECTS, subjects); }, [subjects]);
-  useEffect(() => { storage.set(StorageKeys.NOTIFICATIONS, notifications); }, [notifications]);
-  useEffect(() => { storage.set(StorageKeys.ACTIVITIES, activities); }, [activities]);
-  useEffect(() => { storage.set(StorageKeys.FOCUS_SESSIONS, focusSessions); }, [focusSessions]);
-  useEffect(() => { storage.set(StorageKeys.ANNOUNCEMENTS, announcements); }, [announcements]);
-  useEffect(() => { storage.set(StorageKeys.EXAMS, exams); }, [exams]);
-  useEffect(() => { storage.set(StorageKeys.GOALS, goals); }, [goals]);
-  useEffect(() => { storage.set(StorageKeys.NOTES, notes); }, [notes]);
-  useEffect(() => { storage.set(StorageKeys.RESOURCES, resources); }, [resources]);
-  useEffect(() => { storage.set(StorageKeys.REVISION_TOPICS, revisionTopics); }, [revisionTopics]);
-  useEffect(() => { storage.set(StorageKeys.DAILY_PLANS, dailyPlans); }, [dailyPlans]);
-  useEffect(() => { storage.set(StorageKeys.TIMETABLE, timetableSlots); }, [timetableSlots]);
+  // Persist entity caches to localStorage ONLY when Supabase cloud database is not configured
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.TASKS, tasks); }, [tasks, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.SUBJECTS, subjects); }, [subjects, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.NOTIFICATIONS, notifications); }, [notifications, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.ACTIVITIES, activities); }, [activities, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.FOCUS_SESSIONS, focusSessions); }, [focusSessions, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.ANNOUNCEMENTS, announcements); }, [announcements, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.EXAMS, exams); }, [exams, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.GOALS, goals); }, [goals, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.NOTES, notes); }, [notes, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.RESOURCES, resources); }, [resources, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.REVISION_TOPICS, revisionTopics); }, [revisionTopics, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.DAILY_PLANS, dailyPlans); }, [dailyPlans, cloudOnlyMode]);
+  useEffect(() => { if (!cloudOnlyMode) storage.set(StorageKeys.TIMETABLE, timetableSlots); }, [timetableSlots, cloudOnlyMode]);
   useEffect(() => { storage.set(StorageKeys.PREFERENCES, preferences); }, [preferences]);
   useEffect(() => { storage.set(StorageKeys.STUDY_PREFS, studyPreferences); }, [studyPreferences]);
 
@@ -459,7 +484,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const syncCloudData = async () => {
       let isCloudActive = false;
-      if (supabaseService.isAvailable()) {
+      if (isSupabaseConfigured()) {
         try {
           isCloudActive = await supabaseService.verifyConnection();
         } catch {
@@ -469,6 +494,28 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (isCloudActive) {
         setIsSupabaseConnected(true);
+        if (!isAuthenticated) {
+          if (active) {
+            setTasks([]);
+            setSubjects([]);
+            setTimetableSlots([]);
+            setAnnouncements([]);
+            setExams([]);
+            setGoals([]);
+            setNotes([]);
+            setResources([]);
+            setRevisionTopics([]);
+            setDailyPlans([]);
+            setFocusSessions([]);
+          }
+          return;
+        }
+        const client = getSupabaseClient();
+        const sessionRes = client ? await client.auth.getSession() : null;
+        if (!sessionRes?.data?.session) {
+          // Wait for authenticated Supabase session; do not load local fallback data when Supabase is live
+          return;
+        }
         const cloudSubjects = await supabaseService.fetchSubjects();
         const cloudTasks = await supabaseService.fetchTasks();
         const cloudTimetable = await supabaseService.fetchTimetableSlots();
@@ -504,19 +551,23 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDailyPlans(cloudDailyPlans);
         setFocusSessions(cloudFocus);
 
-        const refresh = <T,>(promise: Promise<T>, setter: (value: T) => void) => {
-          promise.then(value => { if (active) setter(value); }).catch(error => console.warn('Realtime refresh failed:', error));
+        const refresh = <T,>(promise: Promise<T | null>, setter: (value: T) => void) => {
+          promise
+            .then(value => {
+              if (active && value !== null) setter(value);
+            })
+            .catch(error => console.warn('Realtime refresh failed:', error));
         };
         unsubscribers.push(
           supabaseService.subscribeToChanges('tasks', () => refresh(supabaseService.fetchTasks(), setTasks)),
-          supabaseService.subscribeToChanges('subjects', () => refresh(supabaseService.fetchSubjects().then(v => v || []), setSubjects)),
-          supabaseService.subscribeToChanges('timetable_slots', () => refresh(supabaseService.fetchTimetableSlots().then(v => v || []), setTimetableSlots)),
+          supabaseService.subscribeToChanges('subjects', () => refresh(supabaseService.fetchSubjects(), setSubjects)),
+          supabaseService.subscribeToChanges('timetable_slots', () => refresh(supabaseService.fetchTimetableSlots(), setTimetableSlots)),
           supabaseService.subscribeToChanges('exams', () => refresh(supabaseService.fetchExams(), setExams)),
           supabaseService.subscribeToChanges('goals', () => refresh(supabaseService.fetchGoals(), setGoals)),
           supabaseService.subscribeToChanges('notes', () => refresh(supabaseService.fetchNotes(), setNotes)),
           supabaseService.subscribeToChanges('resources', () => refresh(supabaseService.fetchResources(), setResources)),
           supabaseService.subscribeToChanges('revision_topics', () => refresh(supabaseService.fetchRevisionTopics(), setRevisionTopics)),
-          supabaseService.subscribeToChanges('announcements', () => refresh(supabaseService.fetchAnnouncements().then(v => v || []), setAnnouncements)),
+          supabaseService.subscribeToChanges('announcements', () => refresh(supabaseService.fetchAnnouncements(), setAnnouncements)),
           supabaseService.subscribeToChanges('daily_plans', () => refresh(supabaseService.fetchDailyPlans(), setDailyPlans)),
           supabaseService.subscribeToChanges('focus_sessions', () => refresh(supabaseService.fetchFocusSessions(), setFocusSessions))
         );
@@ -556,11 +607,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!event?.payload) return;
       if (event.type === 'NEW_TASK') {
         if (supabaseService.isAvailable()) {
-          supabaseService.fetchTasks().then(ts => { if (ts.length > 0) setTasks(ts); });
+          supabaseService.fetchTasks().then(ts => { if (Array.isArray(ts)) setTasks(ts); });
         } else {
           fetch('/api/tasks')
             .then(r => r.ok ? r.json() : null)
-            .then(apiTasks => { if (Array.isArray(apiTasks) && apiTasks.length > 0) setTasks(apiTasks); })
+            .then(apiTasks => { if (Array.isArray(apiTasks)) setTasks(apiTasks); })
             .catch(() => {});
         }
         triggerWebsiteNotification({
@@ -580,11 +631,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (event.payload?.tasks) {
           setTasks(event.payload.tasks);
         } else if (supabaseService.isAvailable()) {
-          supabaseService.fetchTasks().then(ts => { if (ts.length > 0) setTasks(ts); });
+          supabaseService.fetchTasks().then(ts => { if (Array.isArray(ts)) setTasks(ts); });
         } else {
           fetch('/api/tasks')
             .then(r => r.ok ? r.json() : null)
-            .then(apiTasks => { if (Array.isArray(apiTasks) && apiTasks.length > 0) setTasks(apiTasks); })
+            .then(apiTasks => { if (Array.isArray(apiTasks)) setTasks(apiTasks); })
             .catch(() => {});
         }
       } else if (event.type === 'NEW_ANNOUNCEMENT') {
@@ -605,13 +656,13 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setTimetableSlots(event.payload.slots);
         } else if (supabaseService.isAvailable()) {
           supabaseService.fetchTimetableSlots().then(slots => {
-            if (slots.length > 0) setTimetableSlots(slots);
+            if (Array.isArray(slots)) setTimetableSlots(slots);
           });
         } else {
           fetch('/api/timetable')
             .then(r => r.ok ? r.json() : null)
             .then(apiSlots => {
-              if (Array.isArray(apiSlots) && apiSlots.length > 0) setTimetableSlots(apiSlots);
+              if (Array.isArray(apiSlots)) setTimetableSlots(apiSlots);
             })
             .catch(() => {});
         }
@@ -693,8 +744,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     const entry: ActivityLog = {
       id: generateId('act'),
-      userId: 'student',
-      userName: 'Student',
+      userId: authUser?.studentId || 'student',
+      userName: authUser?.fullName || 'Student',
       action,
       targetType,
       targetId,
@@ -702,7 +753,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       timestamp: new Date().toISOString()
     };
     setActivities(prev => [entry, ...prev.slice(0, 49)]);
-  }, []);
+  }, [authUser?.studentId, authUser?.fullName]);
 
   // ---- Filtered Tasks ----
   const filteredTasks = useMemo(() => {
@@ -869,8 +920,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       description: taskData.description || '',
       type: taskData.type || 'assignment',
       subjectId,
-      createdById: taskData.createdById || 'student',
-      createdByName: taskData.createdByName || 'Student',
+      createdById: taskData.createdById || authUser?.studentId || 'student',
+      createdByName: taskData.createdByName || authUser?.fullName || 'Student',
       assignedToIds: ['all'],
       dueDate: taskData.dueDate || getTodayStr(),
       dueTime: taskData.dueTime || '23:59',
@@ -898,14 +949,29 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTasks(prev => [newTask, ...prev]);
     logActivity('created task', newTask.title, 'task', newTask.id);
 
-    if (supabaseService.isAvailable()) {
-      supabaseService.upsertTask(newTask);
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
+      await supabaseService.upsertTask(newTask);
+    } else {
+      // Try to post to local central server only when Supabase is not configured
+      try {
+        const res = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newTask)
+        });
+        if (res.ok) {
+          const resJson = await res.json();
+          if (resJson.task) {
+            setTasks(prev => prev.map(t => (t.id === newTask.id ? { ...newTask, ...resJson.task } : t)));
+          }
+        }
+      } catch {}
     }
 
     const subjectObj = subjects.find(s => s.id === newTask.subjectId);
     const newNotif: AppNotification = {
       id: generateId('notif'),
-      userId: 'student',
+      userId: authUser?.studentId || 'student',
       taskId: newTask.id,
       type: 'TASK_CREATED',
       title: `New Task: ${newTask.title}`,
@@ -916,21 +982,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       severity: newTask.priority === 'urgent' ? 'danger' : newTask.priority === 'high' ? 'warning' : 'info'
     };
     setNotifications(prev => [newNotif, ...prev]);
-
-    // Try to post to server
-    try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newTask)
-      });
-      if (res.ok) {
-        const resJson = await res.json();
-        if (resJson.task) {
-          setTasks(prev => prev.map(t => (t.id === newTask.id ? { ...newTask, ...resJson.task } : t)));
-        }
-      }
-    } catch {}
 
     triggerWebsiteNotification({
       type: 'task',
@@ -950,30 +1001,29 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateTask = async (taskId: string, data: Partial<Task>): Promise<Task> => {
-    let updatedTask: Task | null = null;
+    const existingTask = tasks.find(t => t.id === taskId);
+    const nowIso = new Date().toISOString();
+    const updatedTask: Task | null = existingTask
+      ? { ...existingTask, ...data, updatedAt: nowIso }
+      : null;
+
     setTasks(prev =>
-      prev.map(t => {
-        if (t.id === taskId) {
-          const finalData = { ...data };
-          updatedTask = { ...t, ...finalData, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) {
-            supabaseService.upsertTask(updatedTask);
-          }
-          return updatedTask;
-        }
-        return t;
-      })
+      prev.map(t => (t.id === taskId ? { ...t, ...data, updatedAt: nowIso } : t))
     );
-    if (selectedTask?.id === taskId) {
-      setSelectedTask(prev => (prev ? { ...prev, ...data, updatedAt: new Date().toISOString() } : null));
+    if (updatedTask && (supabaseService.isAvailable() || cloudOnlyMode)) {
+      await supabaseService.upsertTask(updatedTask);
+    } else if (!cloudOnlyMode) {
+      try {
+        await fetch(`/api/tasks/${taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+      } catch {}
     }
-    try {
-      await fetch(`/api/tasks/${taskId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      });
-    } catch {}
+    if (selectedTask?.id === taskId) {
+      setSelectedTask(prev => (prev ? { ...prev, ...data, updatedAt: nowIso } : null));
+    }
     broadcastPostEvent({
       type: 'PORTAL_DATA_CHANGED',
       payload: { action: 'task_updated', taskId }
@@ -983,11 +1033,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteTask = async (taskId: string, passcode?: string): Promise<{ success: boolean; error?: string }> => {
     const task = tasks.find(t => t.id === taskId);
-    let currentUser: any = null;
-    try {
-      const stored = localStorage.getItem('mscit_current_student');
-      if (stored) currentUser = JSON.parse(stored);
-    } catch {}
+    const currentUser = authUser;
 
     const isCreator = task && currentUser && (
       task.createdById === currentUser.studentId ||
@@ -1002,10 +1048,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setTasks(prev => prev.filter(t => t.id !== taskId));
     if (selectedTask?.id === taskId) setSelectedTask(null);
-    if (supabaseService.isAvailable()) {
-      supabaseService.deleteTask(taskId);
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
+      await supabaseService.deleteTask(taskId);
+    } else {
+      try { await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' }); } catch {}
     }
-    try { await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' }); } catch {}
     broadcastPostEvent({
       type: 'PORTAL_DATA_CHANGED',
       payload: { action: 'task_deleted', taskId }
@@ -1098,8 +1145,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newComment = {
       id: generateId('com'),
       taskId,
-      userId: 'student',
-      userName: 'Student',
+      userId: authUser?.studentId || 'student',
+      userName: authUser?.fullName || 'Student',
       content: content.trim(),
       createdAt: new Date().toISOString()
     };
@@ -1118,8 +1165,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       size: file.size,
       type: file.type,
       url: file.url,
-      uploaderId: 'student',
-      uploaderName: 'Student',
+      uploaderId: authUser?.studentId || 'student',
+      uploaderName: authUser?.fullName || 'Student',
       uploadedAt: new Date().toISOString()
     };
     await updateTask(taskId, { attachments: [...(task.attachments || []), newAtt] });
@@ -1148,8 +1195,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setSubjects(prev => [...prev, newSubject]);
     logActivity('added subject', newSubject.name, 'subject', newSubject.id);
-    if (supabaseService.isAvailable()) {
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
       supabaseService.upsertSubject(newSubject);
+    } else {
+      fetch('/api/subjects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newSubject)
+      }).catch(() => {});
     }
     return newSubject;
   };
@@ -1159,14 +1212,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       prev.map(s => {
         if (s.id === id) {
           const updated = { ...s, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) {
+          if (supabaseService.isAvailable() || cloudOnlyMode) {
             supabaseService.upsertSubject(updated);
+          } else {
+            fetch(`/api/subjects/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(updated)
+            }).catch(() => {});
           }
-          fetch(`/api/subjects/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updated)
-          }).catch(() => {});
           return updated;
         }
         return s;
@@ -1193,8 +1247,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteSubject = (id: string): void => {
     setSubjects(prev => prev.filter(s => s.id !== id));
-    if (supabaseService.isAvailable()) {
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
       supabaseService.deleteSubject(id);
+    } else {
+      fetch(`/api/subjects/${id}`, { method: 'DELETE' }).catch(() => {});
     }
   };
 
@@ -1241,14 +1297,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     logActivity('added timetable class slot', newSlot.subjectName, 'task', newSlot.id);
 
     // Sync to Supabase & Central Server
-    if (supabaseService.isAvailable()) {
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
       supabaseService.upsertTimetableSlot(newSlot);
+    } else {
+      fetch('/api/timetable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newSlot)
+      }).catch(() => {});
     }
-    fetch('/api/timetable', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newSlot)
-    }).catch(() => {});
 
     return newSlot;
   };
@@ -1264,14 +1321,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           const updatedSlot = { ...s, ...data, professor: prof };
 
-          if (supabaseService.isAvailable()) {
+          if (supabaseService.isAvailable() || cloudOnlyMode) {
             supabaseService.upsertTimetableSlot(updatedSlot);
+          } else {
+            fetch(`/api/timetable/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(updatedSlot)
+            }).catch(() => {});
           }
-          fetch(`/api/timetable/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updatedSlot)
-          }).catch(() => {});
 
           return updatedSlot;
         }
@@ -1297,10 +1355,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return nextSlots;
     });
 
-    if (supabaseService.isAvailable()) {
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
       supabaseService.deleteTimetableSlot(id);
+    } else {
+      fetch(`/api/timetable/${id}`, { method: 'DELETE' }).catch(() => {});
     }
-    fetch(`/api/timetable/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1335,8 +1394,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     logActivity('added exam', newExam.title, 'exam', newExam.id);
-    if (supabaseService.isAvailable()) supabaseService.upsertExam(newExam);
-    fetch('/api/exams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newExam) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertExam(newExam);
+    else fetch('/api/exams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newExam) }).catch(() => {});
 
     return newExam;
   };
@@ -1346,8 +1405,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextExams = prev.map(e => {
         if (e.id === id) {
           const updated = { ...e, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertExam(updated);
-          fetch(`/api/exams/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
+          if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertExam(updated);
+          else fetch(`/api/exams/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
           return updated;
         }
         return e;
@@ -1363,8 +1422,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcastPostEvent({ type: 'EXAMS_CHANGED', payload: { exams: nextExams } });
       return nextExams;
     });
-    if (supabaseService.isAvailable()) supabaseService.deleteExam(id);
-    fetch(`/api/exams/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteExam(id);
+    else fetch(`/api/exams/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1394,8 +1453,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     logActivity('created goal', newGoal.title, 'goal', newGoal.id);
-    if (supabaseService.isAvailable()) supabaseService.upsertGoal(newGoal);
-    fetch('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newGoal) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertGoal(newGoal);
+    else fetch('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newGoal) }).catch(() => {});
 
     return newGoal;
   };
@@ -1405,8 +1464,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextGoals = prev.map(g => {
         if (g.id === id) {
           const updated = { ...g, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertGoal(updated);
-          fetch(`/api/goals/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
+          if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertGoal(updated);
+          else fetch(`/api/goals/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
           return updated;
         }
         return g;
@@ -1422,8 +1481,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcastPostEvent({ type: 'GOALS_CHANGED', payload: { goals: nextGoals } });
       return nextGoals;
     });
-    if (supabaseService.isAvailable()) supabaseService.deleteGoal(id);
-    fetch(`/api/goals/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteGoal(id);
+    else fetch(`/api/goals/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1451,8 +1510,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     logActivity('created note', newNote.title, 'note', newNote.id);
-    if (supabaseService.isAvailable()) supabaseService.upsertNote(newNote);
-    fetch('/api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newNote) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertNote(newNote);
+    else fetch('/api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newNote) }).catch(() => {});
 
     return newNote;
   };
@@ -1462,8 +1521,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextNotes = prev.map(n => {
         if (n.id === id) {
           const updated = { ...n, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertNote(updated);
-          fetch(`/api/notes/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
+          if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertNote(updated);
+          else fetch(`/api/notes/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
           return updated;
         }
         return n;
@@ -1479,8 +1538,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcastPostEvent({ type: 'NOTES_CHANGED', payload: { notes: nextNotes } });
       return nextNotes;
     });
-    if (supabaseService.isAvailable()) supabaseService.deleteNote(id);
-    fetch(`/api/notes/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteNote(id);
+    else fetch(`/api/notes/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1507,8 +1566,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return nextRes;
     });
 
-    if (supabaseService.isAvailable()) supabaseService.upsertResource(newResource);
-    fetch('/api/resources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newResource) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertResource(newResource);
+    else fetch('/api/resources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newResource) }).catch(() => {});
 
     return newResource;
   };
@@ -1518,8 +1577,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextRes = prev.map(r => {
         if (r.id === id) {
           const updated = { ...r, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertResource(updated);
-          fetch(`/api/resources/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
+          if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertResource(updated);
+          else fetch(`/api/resources/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
           return updated;
         }
         return r;
@@ -1535,8 +1594,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcastPostEvent({ type: 'RESOURCES_CHANGED', payload: { resources: nextRes } });
       return nextRes;
     });
-    if (supabaseService.isAvailable()) supabaseService.deleteResource(id);
-    fetch(`/api/resources/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteResource(id);
+    else fetch(`/api/resources/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1562,8 +1621,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return nextTopics;
     });
 
-    if (supabaseService.isAvailable()) supabaseService.upsertRevisionTopic(newTopic);
-    fetch('/api/revision-topics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newTopic) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertRevisionTopic(newTopic);
+    else fetch('/api/revision-topics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newTopic) }).catch(() => {});
 
     return newTopic;
   };
@@ -1573,8 +1632,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextTopics = prev.map(r => {
         if (r.id === id) {
           const updated = { ...r, ...data, updatedAt: new Date().toISOString() };
-          if (supabaseService.isAvailable()) supabaseService.upsertRevisionTopic(updated);
-          fetch(`/api/revision-topics/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
+          if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertRevisionTopic(updated);
+          else fetch(`/api/revision-topics/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).catch(() => {});
           return updated;
         }
         return r;
@@ -1590,8 +1649,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcastPostEvent({ type: 'REVISION_CHANGED', payload: { revisionTopics: nextTopics } });
       return nextTopics;
     });
-    if (supabaseService.isAvailable()) supabaseService.deleteRevisionTopic(id);
-    fetch(`/api/revision-topics/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteRevisionTopic(id);
+    else fetch(`/api/revision-topics/${id}`, { method: 'DELETE' }).catch(() => {});
   };
 
   // ============================================================
@@ -1609,8 +1668,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return updated;
     });
 
-    if (supabaseService.isAvailable()) supabaseService.upsertDailyPlan(plan);
-    fetch('/api/daily-plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertDailyPlan(plan);
+    else fetch('/api/daily-plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }).catch(() => {});
   };
 
   const getTodayPlan = (): DailyPlan | null => {
@@ -1653,7 +1712,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }): Promise<void> => {
     const newSession: FocusSession = {
       id: generateId('foc'),
-      userId: 'student',
+      userId: authUser?.studentId || 'student',
       taskId: session.taskId,
       taskTitle: session.taskTitle,
       subjectId: session.subjectId,
@@ -1669,8 +1728,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return nextFocus;
     });
 
-    if (supabaseService.isAvailable()) supabaseService.upsertFocusSession(newSession);
-    fetch('/api/focus-sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newSession) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertFocusSession(newSession);
+    else fetch('/api/focus-sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newSession) }).catch(() => {});
 
     triggerCompletionConfetti();
     logActivity(`completed ${session.durationMinutes}m focus session`, session.taskTitle || 'Free study', 'task', session.taskId || 'free');
@@ -1713,8 +1772,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setAnnouncements(prev => [newAnn, ...prev]);
 
-    if (supabaseService.isAvailable()) supabaseService.upsertAnnouncement(newAnn);
-    fetch('/api/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newAnn) }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.upsertAnnouncement(newAnn);
+    else fetch('/api/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newAnn) }).catch(() => {});
 
     const subjectObj = subjects.find(s => s.id === newAnn.subjectId);
     const newNotif: AppNotification = {
@@ -1750,8 +1809,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Incorrect authorization passcode. Deletion denied.' };
     }
     setAnnouncements(prev => prev.filter(a => a.id !== annId));
-    if (supabaseService.isAvailable()) supabaseService.deleteAnnouncement(annId);
-    fetch(`/api/announcements/${annId}`, { method: 'DELETE' }).catch(() => {});
+    if (supabaseService.isAvailable() || cloudOnlyMode) supabaseService.deleteAnnouncement(annId);
+    else fetch(`/api/announcements/${annId}`, { method: 'DELETE' }).catch(() => {});
     return { success: true };
   };
 

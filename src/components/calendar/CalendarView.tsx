@@ -45,7 +45,13 @@ export const CalendarView: React.FC = () => {
   };
 
   // Calendar cells
-  const calendarCells = [];
+  const calendarCells: Array<{
+    dayNum: number;
+    dateStr: string;
+    isCurrentMonth: boolean;
+    isToday: boolean;
+    tasks: Task[];
+  }> = [];
 
   // Previous month padding
   for (let i = firstDayIndex - 1; i >= 0; i--) {
@@ -78,7 +84,8 @@ export const CalendarView: React.FC = () => {
   }
 
   // Next month padding to fill 35 or 42 grid cells
-  const remainingCells = 35 - calendarCells.length > 0 ? 35 - calendarCells.length : 42 - calendarCells.length;
+  const totalCells = calendarCells.length <= 35 ? 35 : 42;
+  const remainingCells = totalCells - calendarCells.length;
   for (let d = 1; d <= remainingCells; d++) {
     const nextMonthIdx = month === 11 ? 0 : month + 1;
     const nextYear = month === 11 ? year + 1 : year;
@@ -174,8 +181,8 @@ export const CalendarView: React.FC = () => {
                       isSelected
                         ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
                         : cell.isCurrentMonth
-                        ? 'border-ink-faint/70 dark:border-ink-faint bg-bg dark:bg-ink-850 hover:border-ink-faint dark:hover:border-ink-faint'
-                        : 'border-ink-faint dark:border-ink-850/60 bg-bg/40 dark:bg-ink/30 opacity-40'
+                        ? 'border-ink-faint/70 dark:border-ink-faint bg-bg dark:bg-slate-800 hover:border-ink-faint dark:hover:border-slate-600'
+                        : 'border-ink-faint dark:border-slate-800/60 bg-bg/40 dark:bg-ink/30 opacity-40'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -276,7 +283,7 @@ export const CalendarView: React.FC = () => {
                   <div
                     key={task.id}
                     onClick={() => setSelectedTask(task)}
-                    className="p-3.5 rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg/70 dark:bg-ink-850 hover:bg-ink-faint/80 dark:hover:bg-ink transition-colors cursor-pointer"
+                    className="p-3.5 rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg/70 dark:bg-slate-800 hover:bg-ink-faint/80 dark:hover:bg-ink transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <span

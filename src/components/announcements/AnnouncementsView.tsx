@@ -273,7 +273,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                   Your Full Name (Person Posting Announcement) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <User className="absolute left-3.5 top-1/2 -tranink-y-1/2 h-4 w-4 text-ink-muted" />
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
                   <input
                     type="text"
                     required
@@ -414,7 +414,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         {/* Search */}
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -tranink-y-1/2 h-4 w-4 text-ink-muted" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
           <input
             type="text"
             value={searchQuery}

@@ -14,17 +14,19 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useTasks } from '../../context/TaskContext';
 import { playChimeSound } from '../../lib/utils';
 
 export const SettingsView: React.FC = () => {
-  const { user, updateProfile, theme, setTheme } = useAuth();
+  const { user, updateProfile } = useAuth();
+  const { theme, setTheme } = useTheme();
   const { clearAllData, tasks, announcements, notifications } = useTasks();
 
-  const [name, setName] = useState(user?.name || '');
+  const [name, setName] = useState(user?.fullName || '');
   const [course, setCourse] = useState(user?.course || 'MSc Information Technology');
-  const [semester, setSemester] = useState(user?.semester || 2);
-  const [college, setCollege] = useState(user?.college || 'National Institute of Technology');
+  const [semester, setSemester] = useState(Number(user?.semester) || 2);
+  const [college, setCollege] = useState(user?.college || 'Dhirubhai Ambani University');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [clearedSuccess, setClearedSuccess] = useState(false);
   const [showConfirmClear, setShowConfirmClear] = useState(false);
@@ -34,8 +36,8 @@ export const SettingsView: React.FC = () => {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({
-      name,
+    updateProfile?.({
+      fullName: name.trim() || user?.fullName || 'Student',
       course,
       semester: String(semester),
       college
@@ -85,7 +87,7 @@ export const SettingsView: React.FC = () => {
                   type="text"
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3.5 py-2.5 font-medium text-ink dark:text-white focus:outline-hidden"
+                  className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3.5 py-2.5 font-medium text-ink dark:text-white focus:outline-none"
                 />
               </div>
 

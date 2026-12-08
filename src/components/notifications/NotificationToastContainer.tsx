@@ -220,7 +220,7 @@ export const NotificationToastContainer: React.FC<NotificationToastContainerProp
             <div className="h-1 w-full bg-ink-faint/50 dark:bg-ink">
               <div
                 className={`h-full transition-all duration-100 ${
-                  isAnnouncement ? 'bg-amber-500' : isUrgent ? 'bg-rose-500' : 'bg-ink-faint dark:bg-ink0'
+                  isAnnouncement ? 'bg-amber-500' : isUrgent ? 'bg-rose-500' : 'bg-indigo-500'
                 }`}
                 style={{ width: `${toast.progress}%` }}
               />
