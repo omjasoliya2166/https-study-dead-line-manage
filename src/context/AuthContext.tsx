@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { supabase, isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
+import { isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
 import { supabaseService } from '../services/supabaseService';
 
 export interface StudentProfile {
@@ -46,31 +46,12 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const supabaseConfigured = isSupabaseConfigured();
-
-  const [user, setUser] = useState<StudentProfile | null>(() => {
-    if (supabaseConfigured) return null;
-    try {
-      const stored = localStorage.getItem('mscit_current_student');
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(supabaseConfigured);
-  const [showAuthModal, setShowAuthModal] = useState<boolean>(() => {
-    if (supabaseConfigured) return false;
-    return !localStorage.getItem('mscit_current_student');
-  });
+  const [user, setUser] = useState<StudentProfile | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot_password'>('login');
-  const [isAdminOverride, setIsAdminOverride] = useState<boolean>(() => {
-    if (supabaseConfigured) return false;
-    try {
-      return localStorage.getItem('studysync_is_admin') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [isAdminOverride, setIsAdminOverride] = useState<boolean>(false);
+  const [isAdminLocked, setIsAdminLocked] = useState<boolean>(false);
 
   const mapAuthUserToProfile = (authUser: any): StudentProfile => {
     const isAdminRole = authUser.app_metadata?.role === 'admin' || authUser.app_metadata?.role === 'cr';
@@ -80,24 +61,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       fullName: authUser.user_metadata?.full_name || (isAdminRole ? 'CR Admin' : 'Student'),
       email: authUser.email || '',
       registeredAt: authUser.created_at || new Date().toISOString(),
-      role: isAdminRole ? 'cr_admin' : 'student'
+      role: isAdminRole ? 'cr_admin' : 'student',
+      course: authUser.user_metadata?.course,
+      semester: authUser.user_metadata?.semester,
+      college: authUser.user_metadata?.college
     };
   };
 
-  // Restore / sync active Supabase Auth session exclusively when Supabase is configured
+  // Restore / sync active Supabase Auth session exclusively (no localStorage auth)
   useEffect(() => {
+    // Purge legacy localStorage auth & custom Supabase config keys
+    try {
+      localStorage.removeItem('mscit_current_student');
+      localStorage.removeItem('studysync_is_admin');
+      localStorage.removeItem('mscit_authorized_roster');
+      localStorage.removeItem('mscit_registered_students');
+      localStorage.removeItem('mscit_admin_password');
+      localStorage.removeItem('custom_supabase_url');
+      localStorage.removeItem('custom_supabase_key');
+    } catch {}
+
     const client = getSupabaseClient();
     if (!client) {
+      setUser(null);
+      setIsAdminOverride(false);
+      setShowAuthModal(true);
       setIsLoading(false);
       return;
     }
     let mounted = true;
-
-    // Clear stale localStorage credentials so database session is always authoritative
-    try {
-      localStorage.removeItem('mscit_current_student');
-      localStorage.removeItem('studysync_is_admin');
-    } catch {}
 
     client.auth.getSession().then(({ data }) => {
       if (!mounted) return;
@@ -107,6 +99,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(restored);
         if (restored.role === 'cr_admin') {
           setIsAdminOverride(true);
+          setIsAdminLocked(false);
         }
         setShowAuthModal(false);
       } else {
@@ -116,7 +109,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setIsLoading(false);
     }).catch(() => {
-      if (mounted) setIsLoading(false);
+      if (mounted) {
+        setUser(null);
+        setShowAuthModal(true);
+        setIsLoading(false);
+      }
     });
 
     const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
@@ -126,11 +123,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(profile);
         if (profile.role === 'cr_admin') {
           setIsAdminOverride(true);
+          setIsAdminLocked(false);
         }
         setShowAuthModal(false);
       } else {
         setUser(null);
         setIsAdminOverride(false);
+        setIsAdminLocked(false);
         setShowAuthModal(true);
       }
     });
@@ -141,7 +140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const isAdmin = user?.role === 'cr_admin' || isAdminOverride;
+  const isAdmin = (user?.role === 'cr_admin' && !isAdminLocked) || isAdminOverride;
 
   const unlockAdmin = async (password: string): Promise<{ success: boolean; message?: string }> => {
     const cleanPass = (password || '').trim();
@@ -149,44 +148,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: 'Admin password is required.' };
     }
 
-    if (isSupabaseConfigured()) {
-      const adminRes = await supabaseService.loginWithSupabase('admin', cleanPass);
-      if (adminRes.success && adminRes.user) {
-        setUser(adminRes.user);
-        setIsAdminOverride(true);
-        return { success: true };
-      }
-      return { success: false, message: adminRes.error || 'Invalid admin credentials.' };
+    if (!isSupabaseConfigured()) {
+      return { success: false, message: 'Supabase authentication is not configured.' };
     }
 
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: 'admin', password: cleanPass })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          localStorage.setItem('studysync_is_admin', 'true');
-          setIsAdminOverride(true);
-          return { success: true };
-        }
-      }
-      const errData = await res.json().catch(() => null);
-      if (errData?.error) {
-        return { success: false, message: errData.error };
-      }
-    } catch {
-      return { success: false, message: 'Database unreachable.' };
+    const adminRes = await supabaseService.loginWithSupabase('admin', cleanPass);
+    if (adminRes.success && adminRes.user) {
+      setUser(adminRes.user);
+      setIsAdminOverride(true);
+      setIsAdminLocked(false);
+      return { success: true };
     }
-
-    return { success: false, message: 'Invalid admin credentials.' };
+    return { success: false, message: adminRes.error || 'Invalid admin credentials.' };
   };
 
   const lockAdmin = () => {
-    localStorage.removeItem('studysync_is_admin');
     setIsAdminOverride(false);
+    setIsAdminLocked(true);
   };
 
   const loginStudent = async (studentIdOrName: string, passwordInput: string): Promise<{ success: boolean; error?: string }> => {
@@ -195,50 +173,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Student ID / Name and password are required.' };
     }
 
-    // 1. Prioritize Cloud Supabase Database — strictly no local storage fallback when Supabase is configured
-    if (isSupabaseConfigured()) {
-      const isCloudLive = await supabaseService.verifyConnection();
-      if (!isCloudLive) {
-        return { success: false, error: 'Cannot reach Supabase database. Please check your internet or Supabase connection settings.' };
-      }
-
-      const cloudRes = await supabaseService.loginWithSupabase(cleanInput, passwordInput);
-      if (cloudRes.success && cloudRes.user) {
-        setUser(cloudRes.user);
-        if (cloudRes.user.role === 'cr_admin') {
-          setIsAdminOverride(true);
-        }
-        setShowAuthModal(false);
-        return { success: true };
-      }
-      return { success: false, error: cloudRes.error || 'Invalid Student ID / Name or password.' };
+    if (!isSupabaseConfigured()) {
+      return { success: false, error: 'Supabase authentication is not configured.' };
     }
 
-    // 2. Central API fallback (disk-backed database.json)
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: cleanInput, password: passwordInput })
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.user) {
-        setUser(data.user);
-        localStorage.setItem('mscit_current_student', JSON.stringify(data.user));
-        if (data.user.role === 'cr_admin') {
-          localStorage.setItem('studysync_is_admin', 'true');
-        }
-        setShowAuthModal(false);
-        return { success: true };
-      }
-      if (data.error) {
-        return { success: false, error: data.error };
-      }
-    } catch {
-      return { success: false, error: 'Database server unreachable. Please check connection.' };
+    const isCloudLive = await supabaseService.verifyConnection();
+    if (!isCloudLive) {
+      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
     }
 
-    return { success: false, error: 'Invalid login credentials. Please check your Student ID / Name and password.' };
+    const cloudRes = await supabaseService.loginWithSupabase(cleanInput, passwordInput);
+    if (cloudRes.success && cloudRes.user) {
+      setUser(cloudRes.user);
+      if (cloudRes.user.role === 'cr_admin') {
+        setIsAdminOverride(true);
+        setIsAdminLocked(false);
+      }
+      setShowAuthModal(false);
+      return { success: true };
+    }
+    return { success: false, error: cloudRes.error || 'Invalid Student ID / Name or password.' };
   };
 
   const registerStudent = async (input: {
@@ -261,50 +215,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Invalid Registration Code. Default batch code is MSCIT2026.' };
     }
 
-    // 1. Register exclusively in Supabase Database when configured
-    if (isSupabaseConfigured()) {
-      const isCloudLive = await supabaseService.verifyConnection();
-      if (!isCloudLive) {
-        return { success: false, error: 'Cannot reach Supabase database. Please check your internet or Supabase connection settings.' };
-      }
-
-      const cloudRes = await supabaseService.registerWithSupabase({
-        studentId: input.studentId.trim(),
-        fullName: input.fullName.trim(),
-        password: input.password,
-        registrationCode: input.registrationCode.trim()
-      });
-      if (cloudRes.success && cloudRes.user) {
-        setUser(cloudRes.user);
-        setShowAuthModal(false);
-        return { success: true };
-      }
-      return { success: false, error: cloudRes.error || 'Registration failed.' };
+    if (!isSupabaseConfigured()) {
+      return { success: false, error: 'Supabase authentication is not configured.' };
     }
 
-    // 2. Central API registration fallback
-    try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentId: input.studentId.trim(),
-          fullName: input.fullName.trim(),
-          registrationCode: input.registrationCode.trim(),
-          password: input.password
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.user) {
-        setUser(data.user);
-        localStorage.setItem('mscit_current_student', JSON.stringify(data.user));
-        setShowAuthModal(false);
-        return { success: true };
-      }
-      return { success: false, error: data.error || 'Registration failed.' };
-    } catch {
-      return { success: false, error: 'Could not connect to database for registration.' };
+    const isCloudLive = await supabaseService.verifyConnection();
+    if (!isCloudLive) {
+      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
     }
+
+    const cloudRes = await supabaseService.registerWithSupabase({
+      studentId: input.studentId.trim(),
+      fullName: input.fullName.trim(),
+      password: input.password,
+      registrationCode: input.registrationCode.trim()
+    });
+    if (cloudRes.success && cloudRes.user) {
+      setUser(cloudRes.user);
+      setShowAuthModal(false);
+      return { success: true };
+    }
+    return { success: false, error: cloudRes.error || 'Registration failed.' };
   };
 
   const resetPassword = async (input: {
@@ -327,53 +258,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Invalid Registration Code. Default batch code is MSCIT2026.' };
     }
 
-    if (isSupabaseConfigured()) {
-      const isCloudLive = await supabaseService.verifyConnection();
-      if (!isCloudLive) {
-        return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
-      }
-      const cloudReset = await supabaseService.resetPasswordWithSupabase({
-        identifier: cleanInput,
-        registrationCode: input.registrationCode.trim(),
-        newPassword: input.newPassword
-      });
-      if (cloudReset.success) {
-        return { success: true };
-      }
-      return { success: false, error: cloudReset.error || 'Password reset failed.' };
+    if (!isSupabaseConfigured()) {
+      return { success: false, error: 'Supabase authentication is not configured.' };
     }
 
-    try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: cleanInput,
-          registrationCode: input.registrationCode.trim(),
-          newPassword: input.newPassword
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        return { success: true };
-      }
-      return { success: false, error: data.error || 'Password reset failed.' };
-    } catch {
-      return { success: false, error: 'Could not connect to database for password reset.' };
+    const isCloudLive = await supabaseService.verifyConnection();
+    if (!isCloudLive) {
+      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
     }
+    const cloudReset = await supabaseService.resetPasswordWithSupabase({
+      identifier: cleanInput,
+      registrationCode: input.registrationCode.trim(),
+      newPassword: input.newPassword
+    });
+    if (cloudReset.success) {
+      return { success: true };
+    }
+    return { success: false, error: cloudReset.error || 'Password reset failed.' };
   };
 
   const updateProfile = (data: Partial<StudentProfile>) => {
     if (!user) return;
     const updated = { ...user, ...data };
     setUser(updated);
-    localStorage.setItem('mscit_current_student', JSON.stringify(updated));
+    const client = getSupabaseClient();
+    if (client) {
+      client.auth.updateUser({
+        data: {
+          full_name: updated.fullName,
+          course: updated.course,
+          semester: updated.semester,
+          college: updated.college
+        }
+      }).catch(() => {});
+    }
   };
 
   const logout = async () => {
-    localStorage.removeItem('mscit_current_student');
-    localStorage.removeItem('studysync_is_admin');
     setIsAdminOverride(false);
+    setIsAdminLocked(false);
     const client = getSupabaseClient();
     if (client) {
       try {

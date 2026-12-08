@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useTasks } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
-import { rosterService, AuthorizedStudent } from '../../lib/authorizedRoster';
+import { AuthorizedStudent } from '../../lib/authorizedRoster';
 import { supabaseService } from '../../services/supabaseService';
 
 export const AdminPortalModal: React.FC = () => {
@@ -67,10 +67,10 @@ export const AdminPortalModal: React.FC = () => {
   const [annAuthorName, setAnnAuthorName] = useState('Super Admin (Dhirubhai Ambani University)');
   const [annPriority, setAnnPriority] = useState<'normal' | 'urgent'>('normal');
 
-  // Student Roster State
+  // Student Roster State (loaded exclusively from Supabase)
   const [rosterSearch, setRosterSearch] = useState('');
-  const [rosterList, setRosterList] = useState<AuthorizedStudent[]>(() => rosterService.getRoster());
-  const [registeredUsersCount, setRegisteredUsersCount] = useState<number>(() => rosterService.getRegisteredStudents().length);
+  const [rosterList, setRosterList] = useState<AuthorizedStudent[]>([]);
+  const [registeredUsersCount, setRegisteredUsersCount] = useState<number>(0);
 
   // Add New Student Form State
   const [newStudentId, setNewStudentId] = useState('');
@@ -85,25 +85,9 @@ export const AdminPortalModal: React.FC = () => {
       try {
         if (supabaseService.isAvailable()) {
           const cloudStudents = await supabaseService.fetchAuthorizedStudents();
-          if (!cancelled && cloudStudents.length > 0) {
+          if (!cancelled) {
             setRosterList(cloudStudents);
             setRegisteredUsersCount(cloudStudents.filter((s: any) => s.isRegistered).length);
-            return;
-          }
-        }
-        const res = await fetch('/api/auth/users');
-        if (res.ok) {
-          const users = await res.json();
-          if (!cancelled && Array.isArray(users) && users.length > 0) {
-            const mapped: AuthorizedStudent[] = users.map((u: any) => ({
-              studentId: u.studentId,
-              fullName: u.fullName,
-              registrationCode: 'MSCIT2026',
-              isRegistered: true,
-              registeredAt: u.registeredAt
-            }));
-            setRosterList(mapped);
-            setRegisteredUsersCount(mapped.length);
           }
         }
       } catch {}
@@ -166,56 +150,51 @@ export const AdminPortalModal: React.FC = () => {
       return;
     }
 
-    if (supabaseService.isAvailable()) {
-      const ok = await supabaseService.upsertAuthorizedStudent({
-        studentId: cleanId,
-        fullName: cleanName,
-        registrationCode: 'MSCIT2026',
-        isRegistered: false
-      });
-      if (ok) {
-        const refreshed = await supabaseService.fetchAuthorizedStudents();
-        setRosterList(refreshed);
-        setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
-        setStudentActionSuccess(`Student ${cleanName} (${cleanId}) added to Supabase roster.`);
-        setNewStudentId('');
-        setNewStudentName('');
-      } else {
-        setStudentActionError('Failed to save student to Supabase roster.');
-      }
+    if (!supabaseService.isAvailable()) {
+      setStudentActionError('Supabase database is not connected.');
       return;
     }
 
-    const added = rosterService.addAuthorizedStudent(cleanId, cleanName);
-    if (added) {
-      setRosterList(rosterService.getRoster());
-      setStudentActionSuccess(`Student ${cleanName} (${cleanId}) added to roster.`);
+    const ok = await supabaseService.upsertAuthorizedStudent({
+      studentId: cleanId,
+      fullName: cleanName,
+      registrationCode: 'MSCIT2026',
+      isRegistered: false
+    });
+    if (ok) {
+      const refreshed = await supabaseService.fetchAuthorizedStudents();
+      setRosterList(refreshed);
+      setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
+      setStudentActionSuccess(`Student ${cleanName} (${cleanId}) added to Supabase roster.`);
       setNewStudentId('');
       setNewStudentName('');
     } else {
-      setStudentActionError(`Student ID "${cleanId}" already exists in roster.`);
+      setStudentActionError('Failed to save student to Supabase roster.');
     }
   };
 
   const handleDeleteStudent = async (studentId: string, name: string) => {
     if (!confirm(`Remove student ${name} (${studentId}) from authorized roster?`)) return;
-    if (supabaseService.isAvailable()) {
-      await supabaseService.deleteAuthorizedStudent(studentId);
-      const refreshed = await supabaseService.fetchAuthorizedStudents();
-      setRosterList(refreshed);
-      setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
-      return;
-    }
-    rosterService.deleteAuthorizedStudent(studentId);
-    setRosterList(rosterService.getRoster());
-    setRegisteredUsersCount(rosterService.getRegisteredStudents().length);
+    if (!supabaseService.isAvailable()) return;
+    await supabaseService.deleteAuthorizedStudent(studentId);
+    const refreshed = await supabaseService.fetchAuthorizedStudents();
+    setRosterList(refreshed);
+    setRegisteredUsersCount(refreshed.filter((s: any) => s.isRegistered).length);
   };
 
-  const handleResetStudent = (studentId: string, name: string) => {
-    if (confirm(`Reset registration status and password for ${name} (${studentId})?`)) {
-      rosterService.resetStudentRegistration(studentId);
-      setRosterList(rosterService.getRoster());
-      setRegisteredUsersCount(rosterService.getRegisteredStudents().length);
+  const handleResetStudent = async (studentId: string, name: string) => {
+    if (!confirm(`Reset password for ${name} (${studentId}) to default (mscit2026) in Supabase?`)) return;
+    setStudentActionSuccess('');
+    setStudentActionError('');
+    const res = await supabaseService.resetPasswordWithSupabase({
+      identifier: studentId,
+      registrationCode: 'MSCIT2026',
+      newPassword: 'mscit2026'
+    });
+    if (res.success) {
+      setStudentActionSuccess(`Password reset to "mscit2026" in Supabase for ${name} (${studentId}).`);
+    } else {
+      setStudentActionError(res.error || 'Failed to reset student password in Supabase.');
     }
   };
 
@@ -784,7 +763,7 @@ export const AdminPortalModal: React.FC = () => {
                           ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
                           : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                       }`}>
-                        {isSupabaseConnected ? 'Supabase Live' : 'Local Storage DB'}
+                        {isSupabaseConnected ? 'Supabase Live' : 'Cloud Disconnected'}
                       </span>
                     </div>
                     <p className="text-xs text-[var(--text-muted)] leading-relaxed">

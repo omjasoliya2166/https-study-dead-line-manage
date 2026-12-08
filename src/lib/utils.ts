@@ -444,37 +444,3 @@ export function parseTaskDeadlineMs(task: { dueDate?: string; dueTime?: string }
     return Infinity;
   }
 }
-
-const DELETED_TASK_IDS_KEY = 'mscit_deleted_task_ids';
-
-export function getDeletedTaskIds(): Set<string> {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = localStorage.getItem(DELETED_TASK_IDS_KEY);
-      if (raw) return new Set(JSON.parse(raw));
-    }
-  } catch {}
-  return new Set();
-}
-
-export function markTaskIdDeleted(taskId: string): void {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const set = getDeletedTaskIds();
-      set.add(taskId);
-      localStorage.setItem(DELETED_TASK_IDS_KEY, JSON.stringify(Array.from(set)));
-    }
-  } catch {}
-}
-
-export function unmarkTaskIdDeleted(taskId: string): void {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const set = getDeletedTaskIds();
-      if (set.has(taskId)) {
-        set.delete(taskId);
-        localStorage.setItem(DELETED_TASK_IDS_KEY, JSON.stringify(Array.from(set)));
-      }
-    }
-  } catch {}
-}

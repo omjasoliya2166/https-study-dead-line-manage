@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useTasks } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
-import { SupabaseConfigModal } from '../supabase/SupabaseConfigModal';
 import {
   Sparkles,
   Plus,
@@ -36,7 +35,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate }) => {
     isSupabaseConnected
   } = useTasks();
 
-  const [showSupabaseModal, setShowSupabaseModal] = useState(false);
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   return (
@@ -58,22 +56,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate }) => {
               <span className="text-[0.6rem] sm:text-[0.65rem] font-mono font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                 Batch 2026
               </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowSupabaseModal(true);
-                }}
-                title={isSupabaseConnected ? 'Connected to Supabase Shared Cloud DB. Click to configure.' : 'Disconnected from Supabase Cloud. Click to configure connection.'}
-                className={`hidden sm:inline-flex items-center gap-1 text-[0.65rem] font-mono font-semibold px-2 py-0.5 rounded-full border cursor-pointer hover:scale-105 transition-all ${
+              <span
+                title={isSupabaseConnected ? 'Connected to Supabase Shared Cloud DB' : 'Supabase Cloud Disconnected'}
+                className={`hidden sm:inline-flex items-center gap-1 text-[0.65rem] font-mono font-semibold px-2 py-0.5 rounded-full border ${
                   isSupabaseConnected
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                     : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                 }`}
               >
                 <Database className="w-3 h-3" />
-                {isSupabaseConnected ? 'Supabase Live' : 'Connect Supabase'}
-              </button>
+                {isSupabaseConnected ? 'Supabase Live' : 'Cloud Offline'}
+              </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] hidden sm:block font-medium">
               Dhirubhai Ambani University • MSc IT Batch (125 Students)
@@ -172,12 +165,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate }) => {
           </button>
         </div>
       </header>
-
-      {/* Supabase Cloud Connection Modal */}
-      <SupabaseConfigModal
-        isOpen={showSupabaseModal}
-        onClose={() => setShowSupabaseModal(false)}
-      />
     </>
   );
 };

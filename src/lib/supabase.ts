@@ -33,25 +33,18 @@ export const normalizeSupabaseUrl = (rawUrl: string): string => {
 };
 
 export const getSupabaseConfig = () => {
-  let customUrl = '';
-  let customKey = '';
+  // Always authorize automatically from application environment config;
+  // purge any legacy custom credentials stored in localStorage.
   try {
     if (typeof localStorage !== 'undefined') {
-      customUrl = localStorage.getItem('custom_supabase_url') || '';
-      customKey = localStorage.getItem('custom_supabase_key') || '';
-      // Auto-purge stale decommissioned project URL if cached in localStorage
-      if (customUrl.includes('yjkdrshmiswnocfhmshw.supabase.co')) {
-        localStorage.removeItem('custom_supabase_url');
-        localStorage.removeItem('custom_supabase_key');
-        customUrl = '';
-        customKey = '';
-      }
+      localStorage.removeItem('custom_supabase_url');
+      localStorage.removeItem('custom_supabase_key');
     }
   } catch {}
 
-  const rawUrl = customUrl || env.VITE_SUPABASE_URL || '';
+  const rawUrl = env.VITE_SUPABASE_URL || '';
   const supabaseUrl = normalizeSupabaseUrl(rawUrl);
-  const supabaseAnonKey = (customKey || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const supabaseAnonKey = (env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim();
   return { supabaseUrl, supabaseAnonKey };
 };
 

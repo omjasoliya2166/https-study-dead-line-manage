@@ -45,7 +45,7 @@ export const TaskFormModal: React.FC = () => {
   const [annTitle, setAnnTitle] = useState('');
   const [annContent, setAnnContent] = useState('');
   const [annSubjectId, setAnnSubjectId] = useState<string>('all');
-  const [annAuthor, setAnnAuthor] = useState(() => localStorage.getItem('cr_poster_name') || '');
+  const [annAuthor, setAnnAuthor] = useState(user?.fullName || '');
   const [annPriority, setAnnPriority] = useState<'normal' | 'urgent'>('normal');
   const [annIsPinned, setAnnIsPinned] = useState(false);
   const [annPasscode, setAnnPasscode] = useState('');
@@ -108,7 +108,6 @@ export const TaskFormModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      localStorage.setItem('cr_poster_name', annAuthor.trim());
       const res = await createAnnouncement({
         title: (annTitle || '').trim(),
         content: (annContent || '').trim(),

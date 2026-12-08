@@ -228,8 +228,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Run migration on first mount & update professor names only in local fallback mode
   useEffect(() => {
     if (cloudOnlyMode) {
-      // Ensure stale localStorage task/subject caches are never used when Supabase DB is active
+      // Ensure stale localStorage caches are never used when Supabase DB is active
       storage.clearAll();
+      try {
+        localStorage.removeItem('cr_poster_name');
+        localStorage.removeItem('mscit_deleted_task_ids');
+      } catch {}
       return;
     }
     storage.migrateLegacy();
@@ -573,6 +577,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       } else {
         setIsSupabaseConnected(false);
+        if (cloudOnlyMode) {
+          if (active) {
+            setTasks([]);
+            setSubjects([]);
+            setTimetableSlots([]);
+            setAnnouncements([]);
+          }
+          return;
+        }
         await fetchLocalData();
         const pollInterval = setInterval(() => {
           if (active) fetchLocalData();
@@ -584,7 +597,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     syncCloudData().catch(() => {
       if (active) {
         setIsSupabaseConnected(false);
-        fetchLocalData();
+        if (!cloudOnlyMode) {
+          fetchLocalData();
+        }
       }
     });
 
@@ -608,7 +623,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (event.type === 'NEW_TASK') {
         if (supabaseService.isAvailable()) {
           supabaseService.fetchTasks().then(ts => { if (Array.isArray(ts)) setTasks(ts); });
-        } else {
+        } else if (!cloudOnlyMode) {
           fetch('/api/tasks')
             .then(r => r.ok ? r.json() : null)
             .then(apiTasks => { if (Array.isArray(apiTasks)) setTasks(apiTasks); })
