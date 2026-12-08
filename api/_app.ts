@@ -40,6 +40,9 @@ const db = new Proxy({} as ReturnType<typeof loadDatabase>, {
 });
 const persist = () => saveDatabase(getLegacyDb());
 
+const DEFAULT_PUBLIC_SUPABASE_URL = 'https://qwgnhrotnkcewzwadptb.supabase.co';
+const DEFAULT_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_gY58x-Itf1YJS-Al5UCL0g_UHzNn8a-';
+
 function getEnvSupabaseConfig() {
   const envPath = path.join(process.cwd(), '.env');
   let url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -52,7 +55,17 @@ function getEnvSupabaseConfig() {
     if (urlMatch) url = urlMatch[1];
     if (keyMatch) anonKey = keyMatch[1];
   }
-  return { url: normalizeSupabaseUrl(url), anonKey: anonKey.trim() };
+
+  const normalized = normalizeSupabaseUrl(url);
+  const isStaleOrMissing =
+    !normalized ||
+    normalized.includes('yjkdrshmiswnocfhmshw.supabase.co') ||
+    normalized.includes('your-project.supabase.co');
+
+  return {
+    url: isStaleOrMissing ? DEFAULT_PUBLIC_SUPABASE_URL : normalized,
+    anonKey: isStaleOrMissing || !anonKey.trim() ? DEFAULT_PUBLIC_SUPABASE_ANON_KEY : anonKey.trim()
+  };
 }
 
 export const app = express();
@@ -68,8 +81,16 @@ app.use((req, res, next) => {
   next();
 });
 
+const rawProxyBodyParser = express.raw({ type: '*/*', limit: '5mb' });
+
 // Transparent reverse proxy to Supabase so browsers behind ISP/DNS/firewall blocks on *.supabase.co still work seamlessly
-app.use('/api/supabase', express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
+app.use('/api/supabase', (req, res, next) => {
+  // On serverless runtimes (e.g. Vercel), req.body may already be parsed before Express runs
+  if (req.body !== undefined) {
+    return next();
+  }
+  return rawProxyBodyParser(req, res, next);
+}, async (req, res) => {
   const { url: targetBase, anonKey } = getEnvSupabaseConfig();
   if (!targetBase) {
     return res.status(503).json({ error: 'Supabase URL is not configured on the server.' });
@@ -100,11 +121,25 @@ app.use('/api/supabase', express.raw({ type: '*/*', limit: '5mb' }), async (req,
   }
 
   try {
-    const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase()) && Buffer.isBuffer(req.body) && req.body.length > 0;
+    let bodyToForward: BodyInit | undefined;
+    const method = req.method.toUpperCase();
+    if (!['GET', 'HEAD'].includes(method)) {
+      if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+        bodyToForward = new Uint8Array(req.body);
+      } else if (typeof req.body === 'string' && req.body.length > 0) {
+        bodyToForward = req.body;
+      } else if (req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0) {
+        bodyToForward = JSON.stringify(req.body);
+        if (!headers['content-type']) {
+          headers['content-type'] = 'application/json';
+        }
+      }
+    }
+
     const upstreamRes = await fetch(upstreamUrl, {
       method: req.method,
       headers,
-      body: hasBody ? new Uint8Array(req.body) : undefined
+      body: bodyToForward
     });
 
     res.status(upstreamRes.status);

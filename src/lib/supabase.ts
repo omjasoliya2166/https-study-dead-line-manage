@@ -37,6 +37,9 @@ let clientInstance: SupabaseClient | null = null;
 let lastUrl = '';
 let lastKey = '';
 
+const DEFAULT_PUBLIC_SUPABASE_URL = 'https://qwgnhrotnkcewzwadptb.supabase.co';
+const DEFAULT_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_gY58x-Itf1YJS-Al5UCL0g_UHzNn8a-';
+
 export const getDirectSupabaseConfig = () => {
   // Always authorize automatically from application environment config;
   // purge any legacy custom credentials stored in localStorage.
@@ -47,9 +50,17 @@ export const getDirectSupabaseConfig = () => {
     }
   } catch {}
 
-  const rawUrl = env.VITE_SUPABASE_URL || '';
-  const supabaseUrl = normalizeSupabaseUrl(rawUrl);
-  const supabaseAnonKey = (env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const rawEnvUrl = (env.VITE_SUPABASE_URL || '').trim();
+  const isStaleOrMissing =
+    !rawEnvUrl ||
+    rawEnvUrl.includes('yjkdrshmiswnocfhmshw.supabase.co') ||
+    rawEnvUrl.includes('your-project.supabase.co');
+
+  const supabaseUrl = normalizeSupabaseUrl(
+    isStaleOrMissing ? DEFAULT_PUBLIC_SUPABASE_URL : rawEnvUrl
+  );
+  const envKey = (env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const supabaseAnonKey = isStaleOrMissing || !envKey ? DEFAULT_PUBLIC_SUPABASE_ANON_KEY : envKey;
   return { supabaseUrl, supabaseAnonKey };
 };
 
