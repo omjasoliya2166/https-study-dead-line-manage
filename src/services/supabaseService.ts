@@ -266,9 +266,10 @@ export const supabaseService = {
   },
 
   async upsertSubject(subject: Subject): Promise<boolean> {
-    if (!this.isAvailable()) return false;
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
     const dbRow = mapSubjectToDb(subject);
-    const { error } = await getClient()!.from('subjects').upsert(dbRow);
+    const { error } = await client.from('subjects').upsert(dbRow);
     if (error) {
       console.error('Error upserting subject to Supabase:', error);
       return false;
@@ -277,8 +278,9 @@ export const supabaseService = {
   },
 
   async deleteSubject(id: string): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('subjects').delete().eq('id', id);
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('subjects').delete().eq('id', id);
     if (error) {
       console.error('Error deleting subject from Supabase:', error);
       return false;
@@ -305,9 +307,10 @@ export const supabaseService = {
   },
 
   async upsertTask(task: Task): Promise<boolean> {
-    if (!this.isAvailable()) return false;
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
     const dbRow = mapTaskToDb(task);
-    const { error } = await getClient()!.from('tasks').upsert(dbRow);
+    const { error } = await client.from('tasks').upsert(dbRow);
     if (error) {
       console.error('Error upserting task to Supabase:', error);
       return false;
@@ -316,8 +319,9 @@ export const supabaseService = {
   },
 
   async deleteTask(id: string): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('tasks').delete().eq('id', id);
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('tasks').delete().eq('id', id);
     if (error) {
       console.error('Error deleting task from Supabase:', error);
       return false;
@@ -531,8 +535,9 @@ export const supabaseService = {
   },
 
   async upsertTimetableSlot(slot: TimetableSlot): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('timetable_slots').upsert({
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('timetable_slots').upsert({
       id: slot.id,
       day: slot.day,
       start_time: slot.startTime,
@@ -555,8 +560,9 @@ export const supabaseService = {
   },
 
   async deleteTimetableSlot(id: string): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('timetable_slots').delete().eq('id', id);
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('timetable_slots').delete().eq('id', id);
     if (error) {
       console.error('Error deleting timetable slot from Supabase:', error);
       return false;
@@ -646,8 +652,9 @@ export const supabaseService = {
   },
 
   async upsertAnnouncement(ann: ClassAnnouncement): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('announcements').upsert({
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('announcements').upsert({
       id: ann.id,
       title: ann.title,
       content: ann.content,
@@ -663,8 +670,9 @@ export const supabaseService = {
   },
 
   async deleteAnnouncement(id: string): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('announcements').delete().eq('id', id);
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('announcements').delete().eq('id', id);
     return !error;
   },
 
@@ -732,8 +740,9 @@ export const supabaseService = {
 
   // --- Authorized Students Roster ---
   async fetchAuthorizedStudents(): Promise<any[]> {
-    if (!this.isAvailable()) return [];
-    const { data, error } = await getClient()!.from('authorized_students').select('*').order('student_id', { ascending: true });
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return [];
+    const { data, error } = await client.from('authorized_students').select('*').order('student_id', { ascending: true });
     if (error) return [];
     return (data || []).map(row => ({
       studentId: row.student_id,
@@ -744,9 +753,37 @@ export const supabaseService = {
     }));
   },
 
+  async adminManageStudent(params: {
+    action: 'create' | 'update' | 'set_password' | 'delete';
+    studentId: string;
+    fullName?: string;
+    password?: string;
+    newStudentId?: string;
+  }): Promise<{ success: boolean; error?: string }> {
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) {
+      return { success: false, error: 'Supabase is not configured.' };
+    }
+    const { data, error } = await client.rpc('admin_manage_student', {
+      p_action: params.action,
+      p_student_id: params.studentId.trim(),
+      p_full_name: params.fullName !== undefined ? params.fullName.trim() : null,
+      p_password: params.password ?? null,
+      p_new_student_id: params.newStudentId !== undefined ? params.newStudentId.trim() : null
+    });
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    if (!data?.success) {
+      return { success: false, error: data?.error || 'Student update failed.' };
+    }
+    return { success: true };
+  },
+
   async upsertAuthorizedStudent(student: { studentId: string; fullName: string; registrationCode?: string; isRegistered?: boolean; registeredAt?: string }): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('authorized_students').upsert({
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('authorized_students').upsert({
       student_id: student.studentId,
       full_name: student.fullName,
       registration_code: student.registrationCode || 'MSCIT2026',
@@ -757,8 +794,9 @@ export const supabaseService = {
   },
 
   async deleteAuthorizedStudent(studentId: string): Promise<boolean> {
-    if (!this.isAvailable()) return false;
-    const { error } = await getClient()!.from('authorized_students').delete().eq('student_id', studentId);
+    const client = getClient();
+    if (!isSupabaseConfigured() || !client) return false;
+    const { error } = await client.from('authorized_students').delete().eq('student_id', studentId);
     return !error;
   },
 

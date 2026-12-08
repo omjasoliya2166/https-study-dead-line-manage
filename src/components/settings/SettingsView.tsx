@@ -8,7 +8,6 @@ import {
   Sun,
   Laptop,
   CheckCircle2,
-  Sparkles,
   Save,
   Trash2,
   RotateCcw
@@ -218,7 +217,7 @@ export const SettingsView: React.FC = () => {
               onClick={testAudio}
               className="px-3 py-1.5 rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink text-ink-muted dark:text-bg font-semibold hover:bg-ink-faint"
             >
-              Test Chime 🔔
+              Test Chime
             </button>
           </div>
         </div>
@@ -250,7 +249,7 @@ export const SettingsView: React.FC = () => {
                 Clear All Custom Data
               </p>
               <p className="text-rose-700/80 dark:text-rose-400 text-[11px] mt-0.5">
-                Resets all assignments, notifications, and announcements while keeping your 5 subjects.
+                Resets all assignments, notifications, and announcements while keeping your subjects.
               </p>
             </div>
 

@@ -251,7 +251,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                   required
                   value={loginStudentId}
                   onChange={e => setLoginStudentId(e.target.value)}
-                  placeholder="e.g. 202612045, Om Jaspal, or admin"
+                  placeholder="Student ID or Full Name"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-4 py-2.5 text-xs text-[var(--text-main)] font-semibold focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -285,7 +285,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                   required
                   value={loginPassword}
                   onChange={e => setLoginPassword(e.target.value)}
-                  placeholder="Enter your account password..."
+                  placeholder="Password"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-10 py-2.5 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                 />
                 <button
@@ -338,7 +338,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                   required
                   value={forgotStudentId}
                   onChange={e => setForgotStudentId(e.target.value)}
-                  placeholder="e.g. 202612045 or Om Jaspal"
+                  placeholder="Student ID or Full Name"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-4 py-2.5 text-xs text-[var(--text-main)] font-semibold focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -349,9 +349,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                 <label className="block text-xs font-semibold text-[var(--text-muted)]">
                   Batch Registration Passcode *
                 </label>
-                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-semibold">
-                  Default: MSCIT2026
-                </span>
               </div>
               <div className="relative">
                 <ShieldCheck className="absolute left-3.5 top-3 h-4 w-4 text-[var(--text-faint)]" />
@@ -360,13 +357,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                   required
                   value={forgotCode}
                   onChange={e => setForgotCode(e.target.value)}
-                  placeholder="MSCIT2026"
+                  placeholder="Registration code"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-4 py-2.5 text-xs text-[var(--text-main)] font-mono font-semibold focus:border-indigo-500 focus:outline-none"
                 />
               </div>
-              <p className="text-[10px] text-[var(--text-faint)] mt-1">
-                Passcode authorized by MSc IT Department (default: MSCIT2026).
-              </p>
             </div>
 
             <div className="space-y-3">
@@ -382,7 +376,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                     minLength={6}
                     value={forgotNewPassword}
                     onChange={e => setForgotNewPassword(e.target.value)}
-                    placeholder="Enter new secure password..."
+                    placeholder="New password"
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-10 py-2.5 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                   />
                   <button
@@ -408,7 +402,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                     minLength={6}
                     value={forgotConfirmPassword}
                     onChange={e => setForgotConfirmPassword(e.target.value)}
-                    placeholder="Confirm new secure password..."
+                    placeholder="Confirm new password"
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-10 pr-4 py-2.5 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -449,7 +443,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                 required
                 value={regStudentId}
                 onChange={e => setRegStudentId(e.target.value)}
-                placeholder="e.g. 202612045"
+                placeholder="Student ID"
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs text-[var(--text-main)] uppercase font-mono font-semibold focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -463,7 +457,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                 required
                 value={regFullName}
                 onChange={e => setRegFullName(e.target.value)}
-                placeholder="e.g. Aarav Sharma (Must match batch roster name)"
+                placeholder="Full name"
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -479,7 +473,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                   required
                   value={regCode}
                   onChange={e => setRegCode(e.target.value)}
-                  placeholder="Passcode (Default: MSCIT2026)"
+                  placeholder="Registration code"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-9 pr-3 py-2 text-xs text-[var(--text-main)] font-mono focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -497,7 +491,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                     minLength={6}
                     value={regPassword}
                     onChange={e => setRegPassword(e.target.value)}
-                    placeholder="Min 6 chars"
+                    placeholder="Minimum 6 characters"
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-3 pr-8 py-2 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                   />
                   <button
@@ -522,7 +516,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ forceFullPage = false }) =
                     minLength={6}
                     value={regConfirmPassword}
                     onChange={e => setRegConfirmPassword(e.target.value)}
-                    placeholder="Repeat password"
+                    placeholder="Confirm password"
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-3 pr-8 py-2 text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                   />
                 </div>

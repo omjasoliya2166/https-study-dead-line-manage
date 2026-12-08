@@ -4,7 +4,6 @@ import {
   Clock,
   CheckCircle2,
   Calendar,
-  Sparkles,
   ArrowRight,
   ShieldCheck
 } from 'lucide-react';
@@ -46,13 +45,13 @@ export const OverdueView: React.FC = () => {
           </div>
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-md bg-rose-100 dark:bg-rose-950 px-2 py-0.5 text-xs font-bold text-rose-600 dark:text-rose-400 mb-2">
-              <span>High-Visibility Triage</span>
+              <span>Action Needed</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-ink dark:text-white tracking-tight">
               Overdue Tasks & Submissions
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-ink-muted dark:text-ink-muted max-w-2xl leading-relaxed">
-              These assignments have passed their target cutoff date. Triage them immediately by submitting your work, updating progress, or rescheduling with teacher approval.
+              These tasks have passed their due date. Update progress, submit, or adjust their deadline below.
             </p>
           </div>
         </div>
@@ -63,9 +62,9 @@ export const OverdueView: React.FC = () => {
         {overdueTasks.length === 0 ? (
           <div className="p-12 text-center rounded-3xl border-[1.5px] border-dashed border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink">
             <ShieldCheck className="h-12 w-12 text-emerald-500 mx-auto mb-2" />
-            <h3 className="text-base font-bold text-ink dark:text-white">Zero Overdue Assignments! 🎉</h3>
+            <h3 className="text-base font-bold text-ink dark:text-white">No Overdue Assignments</h3>
             <p className="text-xs text-ink-muted dark:text-ink-muted mt-1">
-              You are completely on top of all your academic work. Keep up the high standard!
+              All assignments are up to date.
             </p>
           </div>
         ) : (

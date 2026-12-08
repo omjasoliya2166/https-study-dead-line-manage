@@ -76,7 +76,7 @@ export const TaskFormModal: React.FC = () => {
       await createTask({
         title: title.trim(),
         description: description.trim(),
-        subjectId: selectedSubject ? selectedSubject.id : subjects[0]?.id || '',
+        subjectId: selectedSubject ? selectedSubject.id : undefined,
         dueDate,
         dueTime,
         priority,
@@ -85,7 +85,7 @@ export const TaskFormModal: React.FC = () => {
         tags: tags.length > 0 ? tags : ['Academic'],
         subtasks: [],
         assignedToIds: ['all'],
-        createdById: user?.studentId || '202612045',
+        createdById: user?.studentId || '',
         createdByName: user?.fullName || 'Student'
       });
 
@@ -180,7 +180,7 @@ export const TaskFormModal: React.FC = () => {
               <input
                 type="text"
                 required
-                placeholder="e.g. Lab 4: SQL Query Optimization & Indexing"
+                placeholder="Task title"
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-sm font-semibold text-[var(--text-main)] focus:border-indigo-500 focus:bg-[var(--bg-card)] focus:outline-none transition-all"
@@ -190,13 +190,14 @@ export const TaskFormModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold font-mono text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
-                  Curriculum Subject <span className="text-rose-500">*</span>
+                  Subject
                 </label>
                 <select
                   value={subjectId}
                   onChange={e => setSubjectId(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs sm:text-sm font-semibold text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
                 >
+                  {subjects.length === 0 && <option value="">General / No Subject</option>}
                   {subjects.map(s => (
                     <option key={s.id} value={s.id}>
                       {s.code} — {s.name}
@@ -265,7 +266,7 @@ export const TaskFormModal: React.FC = () => {
               </label>
               <textarea
                 rows={3}
-                placeholder="Add key rubric requirements, submission links or chapter references..."
+                placeholder="Instructions or notes"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs sm:text-sm text-[var(--text-main)] focus:border-indigo-500 focus:outline-none resize-none"
@@ -280,7 +281,7 @@ export const TaskFormModal: React.FC = () => {
                 type="text"
                 value={tagInput}
                 onChange={e => setTagInput(e.target.value)}
-                placeholder="Assignment, Lab, Quiz, Project"
+                placeholder="Comma-separated tags"
                 className="w-full px-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none"
               />
             </div>
@@ -325,7 +326,7 @@ export const TaskFormModal: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Aarav Sharma (Class Rep)"
+                  placeholder="Full name"
                   value={annAuthor}
                   onChange={e => setAnnAuthor(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs sm:text-sm font-semibold text-[var(--text-main)] focus:outline-none"
@@ -340,7 +341,7 @@ export const TaskFormModal: React.FC = () => {
               <input
                 type="text"
                 required
-                placeholder="e.g. DBMS Lab Session Rescheduled"
+                placeholder="Announcement title"
                 value={annTitle}
                 onChange={e => setAnnTitle(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs sm:text-sm text-[var(--text-main)] focus:outline-none"
@@ -357,7 +358,7 @@ export const TaskFormModal: React.FC = () => {
                   onChange={e => setAnnSubjectId(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-main)] focus:outline-none"
                 >
-                  <option value="all">📢 General Class Notice</option>
+                  <option value="all">General Class Notice</option>
                   {subjects.map(s => (
                     <option key={s.id} value={s.id}>
                       {s.code} — {s.name}
@@ -391,7 +392,7 @@ export const TaskFormModal: React.FC = () => {
                         : 'bg-[var(--bg-card-subtle)] text-[var(--text-muted)]'
                     }`}
                   >
-                    🚨 Urgent
+                    Urgent
                   </button>
                 </div>
               </div>
@@ -404,7 +405,7 @@ export const TaskFormModal: React.FC = () => {
               <textarea
                 required
                 rows={3}
-                placeholder="Write detailed instructions..."
+                placeholder="Notice details"
                 value={annContent}
                 onChange={e => setAnnContent(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none resize-none"
@@ -418,7 +419,7 @@ export const TaskFormModal: React.FC = () => {
               <input
                 type="password"
                 required
-                placeholder="Enter CR passcode"
+                placeholder="CR passcode"
                 value={annPasscode}
                 onChange={e => {
                   setAnnPasscode(e.target.value);
@@ -448,7 +449,7 @@ export const TaskFormModal: React.FC = () => {
                 disabled={isSubmitting || !annAuthor.trim() || !annTitle.trim() || !annContent.trim()}
                 className="px-6 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs shadow-md"
               >
-                {isSubmitting ? 'Publishing...' : '📢 Post Announcement'}
+                {isSubmitting ? 'Publishing...' : 'Post Announcement'}
               </button>
             </div>
           </form>

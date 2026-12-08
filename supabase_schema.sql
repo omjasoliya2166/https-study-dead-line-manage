@@ -233,32 +233,4 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.daily_plans;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.focus_sessions;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.authorized_students;
 
--- ============================================================
--- INITIAL SEED DATA
--- ============================================================
-
--- Insert Core Subjects
-INSERT INTO public.subjects (id, name, code, teacher_name, color, description, credits, semester) VALUES
-('sub_adv_algo', 'Advanced Algorithms & Data Structures', 'IT601', 'Prof. Rajesh Kumar', '#6366f1', 'Complexity analysis, graph algorithms, dynamic programming', 4, 1),
-('sub_cloud_devops', 'Cloud Computing & DevOps', 'IT602', 'Dr. Sunita Sharma', '#06b6d4', 'AWS, Docker, Kubernetes, CI/CD pipelines', 4, 1),
-('sub_fullstack', 'Full Stack Web Engineering', 'IT603', 'Prof. Amit Patel', '#10b981', 'React, Next.js, Node.js, GraphQL, PostgreSQL', 4, 1),
-('sub_ml_ai', 'Machine Learning & AI Applications', 'IT604', 'Dr. Meera Joshi', '#f59e0b', 'Supervised learning, neural networks, PyTorch', 4, 1),
-('sub_info_sec', 'Information Security & Cryptography', 'IT605', 'Prof. Vikram Shah', '#ec4899', 'Encryption protocols, network security, ethical hacking', 3, 1),
-('sub_seng_proj', 'Software Engineering & Project Management', 'IT606', 'Dr. Ananya Desai', '#8b5cf6', 'Agile methodologies, system design, software architecture', 3, 1)
-ON CONFLICT (id) DO NOTHING;
-
--- Insert Initial Timetable Slots
-INSERT INTO public.timetable_slots (id, day, start_time, end_time, subject_id, subject_code, subject_name, room, professor, type, color) VALUES
-('slot_mon_1', 'Monday', '09:00', '10:30', 'sub_adv_algo', 'IT601', 'Advanced Algorithms & Data Structures', 'Lab 301', 'Prof. Rajesh Kumar', 'lecture', '#6366f1'),
-('slot_mon_2', 'Monday', '10:45', '12:15', 'sub_cloud_devops', 'IT602', 'Cloud Computing & DevOps', 'LH-02', 'Dr. Sunita Sharma', 'lecture', '#06b6d4'),
-('slot_tue_1', 'Tuesday', '09:00', '10:30', 'sub_fullstack', 'IT603', 'Full Stack Web Engineering', 'Lab 304', 'Prof. Amit Patel', 'lab', '#10b981'),
-('slot_tue_2', 'Tuesday', '11:00', '12:30', 'sub_ml_ai', 'IT604', 'Machine Learning & AI Applications', 'LH-01', 'Dr. Meera Joshi', 'lecture', '#f59e0b'),
-('slot_wed_1', 'Wednesday', '09:00', '10:30', 'sub_info_sec', 'IT605', 'Information Security & Cryptography', 'LH-03', 'Prof. Vikram Shah', 'lecture', '#ec4899'),
-('slot_wed_2', 'Wednesday', '11:00', '12:30', 'sub_seng_proj', 'IT606', 'Software Engineering & Project Management', 'LH-02', 'Dr. Ananya Desai', 'lecture', '#8b5cf6'),
-('slot_thu_1', 'Thursday', '09:00', '10:30', 'sub_adv_algo', 'IT601', 'Advanced Algorithms & Data Structures', 'Lab 301', 'Prof. Rajesh Kumar', 'lab', '#6366f1'),
-('slot_thu_2', 'Thursday', '11:00', '12:30', 'sub_cloud_devops', 'IT602', 'Cloud Computing & DevOps', 'LH-02', 'Dr. Sunita Sharma', 'lecture', '#06b6d4'),
-('slot_fri_1', 'Friday', '09:00', '11:00', 'sub_fullstack', 'IT603', 'Full Stack Web Engineering', 'Lab 304', 'Prof. Amit Patel', 'lab', '#10b981'),
-('slot_fri_2', 'Friday', '11:30', '13:00', 'sub_ml_ai', 'IT604', 'Machine Learning & AI Applications', 'LH-01', 'Dr. Meera Joshi', 'lecture', '#f59e0b')
-ON CONFLICT (id) DO NOTHING;
-
--- Core subjects and timetable slots are ready for MSc IT batch. Tasks and Announcements start clean from scratch.
+-- Tables are ready. Subjects, tasks, timetable slots, and announcements start empty from scratch.

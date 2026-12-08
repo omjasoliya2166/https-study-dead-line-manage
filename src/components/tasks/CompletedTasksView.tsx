@@ -4,7 +4,6 @@ import {
   Search,
   RotateCcw,
   Clock,
-  Sparkles,
   Calendar,
   Check
 } from 'lucide-react';
@@ -57,7 +56,7 @@ export const CompletedTasksView: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search completed tasks by title, tag, or topic..."
+            placeholder="Search completed tasks"
             className="w-full pl-9 pr-4 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none focus:border-emerald-500"
           />
         </div>

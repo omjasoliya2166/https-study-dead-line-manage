@@ -3,7 +3,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useTasks } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
 import {
-  Sparkles,
+  GraduationCap,
   Plus,
   Sun,
   Moon,
@@ -46,7 +46,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate }) => {
           className="flex items-center gap-2.5 sm:gap-3 cursor-pointer group"
         >
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform">
-            <Sparkles className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
+            <GraduationCap className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
           </div>
           <div>
             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -69,7 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate }) => {
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] hidden sm:block font-medium">
-              Dhirubhai Ambani University • MSc IT Batch (125 Students)
+              Dhirubhai Ambani University • MSc IT
             </p>
           </div>
         </div>

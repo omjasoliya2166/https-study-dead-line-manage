@@ -9,7 +9,6 @@ import {
   Edit3,
   BookOpen,
   X,
-  Sparkles,
   CheckCircle2,
   Tag,
   Layers,
@@ -165,7 +164,7 @@ const TimetableFormModal: React.FC<TimetableFormModalProps> = ({ slot, onClose }
               required
               value={subjectName}
               onChange={e => setSubjectName(e.target.value)}
-              placeholder="e.g. Database Systems Lecture"
+              placeholder="Class or topic name"
               className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] font-medium"
             />
           </div>
@@ -179,7 +178,7 @@ const TimetableFormModal: React.FC<TimetableFormModalProps> = ({ slot, onClose }
                 type="text"
                 value={room}
                 onChange={e => setRoom(e.target.value)}
-                placeholder="e.g. LH-101 or Computer Lab 3"
+                placeholder="Room or lab"
                 className="w-full px-3 py-2 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)]"
               />
             </div>
@@ -208,7 +207,7 @@ const TimetableFormModal: React.FC<TimetableFormModalProps> = ({ slot, onClose }
               </label>
               {selectedSubjectId && (
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                  ✨ Auto-assigned from Subject
+                  Auto-filled from subject
                 </span>
               )}
             </div>
@@ -216,7 +215,7 @@ const TimetableFormModal: React.FC<TimetableFormModalProps> = ({ slot, onClose }
               type="text"
               value={professor}
               onChange={e => setProfessor(e.target.value)}
-              placeholder="e.g. Prof. Ramesh Kulkarni"
+              placeholder="Instructor name"
               className="w-full px-3 py-2 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)]"
             />
           </div>

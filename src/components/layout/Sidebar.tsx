@@ -18,8 +18,7 @@ import {
   Target,
   BarChart3,
   Activity,
-  Settings,
-  Sparkles
+  Settings
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -128,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
           <span className="text-xs font-bold text-[var(--text-main)]">Dhirubhai Ambani University</span>
         </div>
         <p className="text-[11px] text-[var(--text-muted)] leading-relaxed font-mono">
-          MSc IT Batch 2026 (125 Students)
+          MSc IT • Batch 2026
         </p>
       </div>
     </aside>

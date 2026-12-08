@@ -1,6 +1,5 @@
 {
-  "name": "StudySync",
-  "description": "A full-stack academic task, assignment deadline, and curriculum workload management platform for MSc IT and college students.",
-  "requestFramePermissions": ["notifications"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "MSc IT Deadline Portal",
+  "description": "Shared academic deadline, timetable, and coursework portal for MSc IT students.",
+  "requestFramePermissions": ["notifications"]
 }

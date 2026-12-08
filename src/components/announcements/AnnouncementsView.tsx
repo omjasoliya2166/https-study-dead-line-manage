@@ -19,8 +19,7 @@ import {
   Code,
   GitFork,
   CheckCircle2,
-  Clock,
-  Sparkles
+  Clock
 } from 'lucide-react';
 import { useTasks } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
@@ -278,7 +277,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Aarav Sharma (Class Representative, Section A)"
+                    placeholder="Full name"
                     value={annAuthor}
                     onChange={e => {
                       setAnnAuthor(e.target.value);
@@ -307,7 +306,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                   <input
                     type="text"
                     required
-                    placeholder="e.g. DBMS (IT615) Lab Journal Submission Deadline Friday 5 PM"
+                    placeholder="Announcement title"
                     value={annTitle}
                     onChange={e => setAnnTitle(e.target.value)}
                     className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3.5 py-2.5 text-xs text-ink dark:text-white focus:border-amber-500 focus:outline-none"
@@ -323,7 +322,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                     onChange={e => setAnnSubjectId(e.target.value)}
                     className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3.5 py-2.5 text-xs text-ink dark:text-white focus:border-amber-500 focus:outline-none"
                   >
-                    <option value="all">📢 All 5 Subjects (General Notice)</option>
+                    <option value="all">All Subjects (General Notice)</option>
                     {subjects.map(s => (
                       <option key={s.id} value={s.id}>
                         {s.code} - {s.name}
@@ -340,7 +339,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                 <textarea
                   required
                   rows={4}
-                  placeholder="Provide all essential details, room numbers, deadlines, lab journal requirements, or links for the entire class..."
+                  placeholder="Announcement details"
                   value={annContent}
                   onChange={e => setAnnContent(e.target.value)}
                   className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3.5 py-2.5 text-xs text-ink dark:text-white focus:border-amber-500 focus:outline-none resize-y"
@@ -354,7 +353,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                 <input
                   type="password"
                   required
-                  placeholder="Enter CR authorization passcode..."
+                  placeholder="CR passcode"
                   value={annPasscode}
                   onChange={e => {
                     setAnnPasscode(e.target.value);
@@ -420,7 +419,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search announcements, subjects, instructions..."
+            placeholder="Search announcements"
             className="w-full rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink pl-10 pr-4 py-2.5 text-xs text-ink dark:text-white placeholder-ink-400 focus:border-blue-500 focus:outline-none shadow-none"
           />
         </div>
@@ -489,7 +488,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
               : 'bg-ink-faint dark:bg-ink/80 text-ink-muted dark:text-ink-muted hover:bg-ink-faint dark:hover:bg-ink-700'
           }`}
         >
-          All 5 Subjects
+          All Subjects
         </button>
         {subjects.map(sub => {
           const isSelected = selectedSubjectId === sub.id;
@@ -604,7 +603,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({ onNavigate
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-md bg-ink-faint dark:bg-ink px-2 py-0.5 text-[10px] font-bold text-ink-muted dark:text-ink-muted border-[1.5px] border-ink-faint dark:border-ink-faint">
                           <BookOpen className="h-3 w-3" />
-                          All 5 Subjects
+                          All Subjects
                         </span>
                       )}
 

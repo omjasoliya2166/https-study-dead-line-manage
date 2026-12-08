@@ -63,7 +63,7 @@ export const UpcomingDeadlinesView: React.FC = () => {
           <span>Upcoming Academic Deadlines</span>
         </h1>
         <p className="text-xs sm:text-sm text-ink-muted dark:text-ink-muted mt-1">
-          Chronological breakdown of assignments, project deliverables, and lab submission windows.
+          Upcoming assignments, labs, and submissions by due date.
         </p>
       </div>
 
@@ -94,9 +94,9 @@ export const UpcomingDeadlinesView: React.FC = () => {
         {activeTasks.length === 0 && (
           <div className="p-12 text-center rounded-3xl border-[1.5px] border-dashed border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink">
             <CheckCircle2 className="h-12 w-12 text-emerald-500 mx-auto mb-2" />
-            <h3 className="text-base font-bold text-ink dark:text-white">Nothing Due Soon!</h3>
+            <h3 className="text-base font-bold text-ink dark:text-white">Nothing Due Soon</h3>
             <p className="text-xs text-ink-muted dark:text-ink-muted mt-1">
-              You have no active pending deadlines. Great job staying ahead of your academic commitments!
+              No pending deadlines right now.
             </p>
           </div>
         )}

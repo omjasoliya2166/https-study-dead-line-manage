@@ -7,7 +7,6 @@ import {
   Megaphone,
   CheckCircle2,
   Clock,
-  Sparkles,
   ShieldCheck,
   ExternalLink,
   Volume2
@@ -98,7 +97,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onNaviga
               <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                 {browserNotificationPermission === 'granted'
-                  ? 'Desktop Alerts: Active ✅'
+                  ? 'Desktop Alerts: Active'
                   : 'Desktop Alerts: Inactive'}
               </span>
             </div>
@@ -117,7 +116,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onNaviga
                   onClick={enableBrowserNotifications}
                   className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 transition-all shadow-xs"
                 >
-                  <Sparkles className="h-3 w-3" />
+                  <Bell className="h-3 w-3" />
                   <span>Enable</span>
                 </button>
               )}
@@ -150,7 +149,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onNaviga
                 : 'text-slate-600 dark:text-slate-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
             }`}
           >
-            📢 CR Notices
+            CR Notices
           </button>
           <button
             onClick={() => setActiveTab('tasks')}
@@ -160,7 +159,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onNaviga
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            📋 Tasks
+            Tasks
           </button>
           <button
             onClick={() => setActiveTab('deadlines')}
@@ -170,7 +169,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onNaviga
                 : 'text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30'
             }`}
           >
-            ⏰ Deadlines
+            Deadlines
           </button>
         </div>
 

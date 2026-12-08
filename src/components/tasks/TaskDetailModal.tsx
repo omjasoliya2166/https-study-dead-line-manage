@@ -6,7 +6,6 @@ import {
   Trash2,
   Paperclip,
   MessageSquare,
-  Sparkles,
   Calendar,
   Layers,
   Send,
@@ -201,7 +200,7 @@ export const TaskDetailModal: React.FC = () => {
                 className={`mt-2 w-full text-xs sm:text-sm text-[var(--text-muted)] bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] rounded-xl p-3 resize-none leading-relaxed ${
                   canModifyTask ? 'focus:outline-none' : 'cursor-not-allowed'
                 }`}
-                placeholder="Assignment instructions or notes..."
+                placeholder="Notes or instructions"
               />
             </div>
           </div>
@@ -329,7 +328,7 @@ export const TaskDetailModal: React.FC = () => {
             <form onSubmit={handleSendComment} className="flex gap-2 pt-2">
               <input
                 type="text"
-                placeholder="Write a comment..."
+                placeholder="Add a comment"
                 value={commentInput}
                 onChange={e => setCommentInput(e.target.value)}
                 className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none"

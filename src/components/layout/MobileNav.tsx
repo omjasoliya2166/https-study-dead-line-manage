@@ -27,7 +27,6 @@ import {
   ShieldAlert,
   LogOut,
   LogIn,
-  Sparkles,
   Database
 } from 'lucide-react';
 import { useTasks } from '../../context/TaskContext';
@@ -97,7 +96,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ activeView, onNavigate }) 
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg gradient-brand-bg flex items-center justify-center text-white">
-                  <Sparkles className="w-4 h-4" />
+                  <GraduationCap className="w-4 h-4" />
                 </div>
                 <h3 className="font-display text-base font-bold text-[var(--text-main)]">
                   Menu & Quick Tools

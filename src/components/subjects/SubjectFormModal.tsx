@@ -81,7 +81,7 @@ export const SubjectFormModal: React.FC = () => {
               required
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="e.g. Cloud Computing & Distributed Systems"
+              placeholder="Subject name"
               className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs sm:text-sm font-medium text-[var(--text-main)] focus:border-indigo-500 focus:bg-[var(--bg-card)] focus:outline-none transition-all"
             />
           </div>
@@ -96,7 +96,7 @@ export const SubjectFormModal: React.FC = () => {
                 required
                 value={code}
                 onChange={e => setCode(e.target.value)}
-                placeholder="e.g. IT615"
+                placeholder="Course code"
                 className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs font-mono font-bold text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -109,7 +109,7 @@ export const SubjectFormModal: React.FC = () => {
                 type="text"
                 value={professor}
                 onChange={e => setProfessor(e.target.value)}
-                placeholder="e.g. Dr. A. Verma"
+                placeholder="Instructor name"
                 className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:border-indigo-500 focus:outline-none"
               />
             </div>

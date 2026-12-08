@@ -41,6 +41,22 @@ export const SubjectsView: React.FC = () => {
       </div>
 
       {/* Subjects Grid */}
+      {subjects.length === 0 ? (
+        <div className="p-12 text-center rounded-3xl border-[1.5px] border-dashed border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink space-y-3">
+          <BookOpen className="h-10 w-10 text-ink-muted mx-auto" />
+          <h3 className="text-base font-bold text-ink dark:text-white">No subjects added yet</h3>
+          <p className="text-xs text-ink-muted max-w-sm mx-auto">
+            Add subjects and instructors to organize coursework and timetable slots.
+          </p>
+          <button
+            onClick={() => setIsCreateSubjectModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-none bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add First Subject</span>
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {subjects.map(subject => {
           const allTasksForSubject = tasks.filter(t => t.subjectId === subject.id);
@@ -131,6 +147,7 @@ export const SubjectsView: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Selected Subject Tasks Drawer */}
       {selectedSubject && (

@@ -248,9 +248,9 @@ export function triggerWebsiteNotification({
 
   // 3. Trigger Browser Desktop Notification
   const browserTitle = type === 'announcement' 
-    ? `📢 CR Notice: ${title}` 
+    ? `CR Notice: ${title}` 
     : type === 'task' 
-    ? `📋 New Assignment: ${title}` 
+    ? `New Assignment: ${title}` 
     : title;
   
   const browserBody = authorName 

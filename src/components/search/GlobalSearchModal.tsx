@@ -9,7 +9,6 @@ import {
   FileText,
   Bookmark,
   ArrowRight,
-  Sparkles,
   Tag
 } from 'lucide-react';
 import { useTasks } from '../../context/TaskContext';
@@ -120,7 +119,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ onNavigate
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Search assignments, subjects, announcements, exams, notes..."
+            placeholder="Search tasks, subjects, or notices"
             className="flex-1 bg-transparent text-sm sm:text-base font-medium text-[var(--text-main)] placeholder-[var(--text-faint)] focus:outline-none"
           />
           {query && (
@@ -306,7 +305,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ onNavigate
             <span>Press <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-main)] font-semibold">ESC</kbd> to exit</span>
           </div>
           <span className="flex items-center gap-1 text-indigo-500 font-semibold">
-            <Sparkles className="w-3 h-3" /> StudySync Instant Search
+            <Search className="w-3 h-3" /> Quick Search
           </span>
         </div>
       </div>

@@ -513,13 +513,13 @@ export type DayOfWeek = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Frida
 export interface TimetableSlot {
   id: string;
   day: DayOfWeek;
-  startTime: string; // e.g. "09:00"
-  endTime: string;   // e.g. "10:00"
+  startTime: string; // HH:MM
+  endTime: string;   // HH:MM
   subjectId?: string;
   subjectCode?: string;
   subjectName: string;
-  room?: string;      // e.g. "Lab 3" or "LH-201"
-  professor?: string; // e.g. "Prof. Ramesh Kulkarni"
+  room?: string;
+  professor?: string;
   type: 'lecture' | 'lab' | 'tutorial' | 'seminar' | 'other';
   color?: string;
   notes?: string;

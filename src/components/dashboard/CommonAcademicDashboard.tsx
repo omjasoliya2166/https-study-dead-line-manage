@@ -251,7 +251,7 @@ export const CommonAcademicDashboard: React.FC<CommonAcademicDashboardProps> = (
               {overdueTasks.length}
             </p>
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
-              {overdueTasks.length > 0 ? 'Past deadline tasks archived' : '0 overdue items 🎉'}
+              {overdueTasks.length > 0 ? 'Past deadline tasks' : '0 overdue items'}
             </span>
           </div>
 
@@ -407,7 +407,7 @@ export const CommonAcademicDashboard: React.FC<CommonAcademicDashboardProps> = (
             onChange={e => setSelectedSubjectFilter(e.target.value)}
             className="rounded-none border-[1.5px] border-ink-faint dark:border-ink-faint bg-bg dark:bg-ink px-3 py-1.5 text-xs font-semibold text-ink dark:text-bg focus:outline-hidden"
           >
-            <option value="all">All 5 Subjects</option>
+            <option value="all">All Subjects</option>
             {subjects.map(s => (
               <option key={s.id} value={s.id}>
                 {s.code} - {s.name}

@@ -10,7 +10,7 @@ import {
   X,
   SlidersHorizontal,
   RotateCcw,
-  Sparkles
+  CheckSquare
 } from 'lucide-react';
 import { Priority, TaskStatus } from '../../types';
 import { useTasks } from '../../context/TaskContext';
@@ -55,7 +55,7 @@ export const TasksView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <CheckSquare className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)]">
               Active Tasks & Coursework
             </h1>

@@ -14,7 +14,6 @@ import {
   Trash2,
   Edit3,
   ExternalLink,
-  Sparkles,
   RefreshCw,
   Check,
   MapPin,
@@ -172,15 +171,14 @@ export const DashboardView: React.FC<{ onNavigate?: (view: string) => void }> = 
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold tracking-wide">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Dhirubhai Ambani University • MSc IT Batch Portal</span>
-            </div>
             <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-white">
-              Welcome, {user?.fullName || 'Student'} 👋
+              Welcome, {user?.fullName || 'Student'}
             </h1>
             <p className="text-xs sm:text-sm text-indigo-100 opacity-90 leading-relaxed font-mono">
-              Roll No: <span className="bg-white/20 px-2 py-0.5 rounded text-white font-bold">{user?.studentId || '24MSCIT001'}</span> • All 125 batch members share live updates.
+              {user?.studentId ? (
+                <>Roll No: <span className="bg-white/20 px-2 py-0.5 rounded text-white font-bold">{user.studentId}</span> • </>
+              ) : null}
+              Dhirubhai Ambani University • MSc IT Batch Portal
             </p>
           </div>
 
@@ -425,7 +423,7 @@ export const DashboardView: React.FC<{ onNavigate?: (view: string) => void }> = 
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search tasks by title, description, creator roll number..."
+            placeholder="Search tasks"
             className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-main)] focus:outline-none focus:border-indigo-500"
           />
         </div>
@@ -560,7 +558,7 @@ export const DashboardView: React.FC<{ onNavigate?: (view: string) => void }> = 
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                 <h2 className="font-display font-bold text-lg text-[var(--text-main)]">
-                  ✅ Completed Tasks
+                  Completed Tasks
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold border border-emerald-500/20">
                   {completedTasks.length}

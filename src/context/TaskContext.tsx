@@ -11,7 +11,7 @@ import {
   getInitialExams,
   getInitialGoals
 } from '../lib/initialData';
-import { playNotificationChime, triggerCompletionConfetti, formatDateDisplay, generateId, getTodayStr, getWeekDates, getNormalizedProf } from '../lib/utils';
+import { playNotificationChime, triggerCompletionConfetti, formatDateDisplay, generateId, getTodayStr, getWeekDates } from '../lib/utils';
 import {
   triggerWebsiteNotification,
   subscribeToBroadcastEvents,
@@ -188,6 +188,7 @@ interface TaskContextType {
 
   // Announcements (CR)
   createAnnouncement: (annData: Partial<ClassAnnouncement>, passcode: string) => Promise<{ success: boolean; data?: ClassAnnouncement; error?: string }>;
+  updateAnnouncement: (annId: string, data: Partial<ClassAnnouncement>) => Promise<void>;
   deleteAnnouncement: (annId: string, passcode?: string) => Promise<{ success: boolean; error?: string } | void>;
   markAnnouncementRead: (annId: string) => Promise<void>;
   markAllAnnouncementsRead: () => Promise<void>;
@@ -225,7 +226,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const cloudOnlyMode = isSupabaseConfigured();
 
-  // Run migration on first mount & update professor names only in local fallback mode
+  // Run migration on first mount only in local fallback mode
   useEffect(() => {
     if (cloudOnlyMode) {
       // Ensure stale localStorage caches are never used when Supabase DB is active
@@ -237,40 +238,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     storage.migrateLegacy();
-    setSubjects(prev =>
-      prev.map(s => {
-        const targetProf = getNormalizedProf(s.code, s.name, s.id);
-        if (targetProf) {
-          const updated = { ...s, teacherName: targetProf, professor: targetProf };
-          return updated;
-        }
-        return s;
-      })
-    );
-
-    setTimetableSlots(prev =>
-      prev.map(slot => {
-        const targetProf = getNormalizedProf(slot.subjectCode, slot.subjectName, slot.subjectId);
-        if (targetProf) {
-          const updated = { ...slot, professor: targetProf };
-          return updated;
-        }
-        return slot;
-      })
-    );
   }, [cloudOnlyMode]);
 
   // ---- State ----
   const [isSupabaseConnected, setIsSupabaseConnected] = useState<boolean>(false);
   const [tasks, setTasks] = useState<Task[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.TASKS, INITIAL_TASKS)));
-  const [subjects, setSubjects] = useState<Subject[]>(() => {
-    if (cloudOnlyMode) return [];
-    const raw = storage.get(StorageKeys.SUBJECTS, INITIAL_SUBJECTS);
-    return raw.map(s => {
-      const p = getNormalizedProf(s.code, s.name, s.id) || s.professor || s.teacherName || '';
-      return { ...s, teacherName: p, professor: p };
-    });
-  });
+  const [subjects, setSubjects] = useState<Subject[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.SUBJECTS, INITIAL_SUBJECTS)));
   const [notifications, setNotifications] = useState<AppNotification[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.NOTIFICATIONS, INITIAL_NOTIFICATIONS)));
   const [activities, setActivities] = useState<ActivityLog[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.ACTIVITIES, INITIAL_ACTIVITY)));
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.FOCUS_SESSIONS, [])));
@@ -281,14 +254,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [resources, setResources] = useState<Resource[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.RESOURCES, [])));
   const [revisionTopics, setRevisionTopics] = useState<RevisionTopic[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.REVISION_TOPICS, [])));
   const [dailyPlans, setDailyPlans] = useState<DailyPlan[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.DAILY_PLANS, [])));
-  const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>(() => {
-    if (cloudOnlyMode) return [];
-    const raw = storage.get(StorageKeys.TIMETABLE, INITIAL_TIMETABLE_SLOTS);
-    return raw.map(slot => {
-      const p = getNormalizedProf(slot.subjectCode, slot.subjectName, slot.subjectId) || slot.professor || '';
-      return { ...slot, professor: p };
-    });
-  });
+  const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>(() => (cloudOnlyMode ? [] : storage.get(StorageKeys.TIMETABLE, INITIAL_TIMETABLE_SLOTS)));
   const [preferences, setPreferences] = useState<NotificationPreferences>(() => storage.get(StorageKeys.PREFERENCES, INITIAL_NOTIFICATION_PREFERENCES));
   const [studyPreferences, setStudyPreferences] = useState<StudyPreferences>(() => storage.get(StorageKeys.STUDY_PREFS, INITIAL_STUDY_PREFERENCES));
 
@@ -532,20 +498,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const cloudDailyPlans = await supabaseService.fetchDailyPlans();
         const cloudFocus = await supabaseService.fetchFocusSessions();
 
-        if (isAdmin && cloudSubjects?.length === 0) {
-          for (const item of INITIAL_SUBJECTS) await supabaseService.upsertSubject(item);
-        }
-        if (isAdmin && cloudTasks?.length === 0) {
-          for (const item of INITIAL_TASKS) await supabaseService.upsertTask(item);
-        }
-        if (isAdmin && cloudTimetable?.length === 0) {
-          for (const item of INITIAL_TIMETABLE_SLOTS) await supabaseService.upsertTimetableSlot(item);
-        }
-
         if (!active) return;
-        if (cloudSubjects !== null) setSubjects(cloudSubjects.length === 0 && isAdmin ? INITIAL_SUBJECTS : cloudSubjects);
-        if (cloudTasks !== null) setTasks(cloudTasks.length === 0 && isAdmin ? INITIAL_TASKS : cloudTasks);
-        if (cloudTimetable !== null) setTimetableSlots(cloudTimetable.length === 0 && isAdmin ? INITIAL_TIMETABLE_SLOTS : cloudTimetable);
+        if (cloudSubjects !== null) setSubjects(cloudSubjects);
+        if (cloudTasks !== null) setTasks(cloudTasks);
+        if (cloudTimetable !== null) setTimetableSlots(cloudTimetable);
         setExams(cloudExams);
         setGoals(cloudGoals);
         setNotes(cloudNotes);
@@ -729,7 +685,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res === 'granted') {
       triggerWebsiteNotification({
         type: 'system',
-        title: '🔔 Notifications Enabled',
+        title: 'Notifications Enabled',
         message: 'You will now receive desktop alerts for deadlines and announcements!',
         chimeType: 'success',
         broadcast: false
@@ -741,9 +697,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendTestWebsiteNotification = () => {
     triggerWebsiteNotification({
       type: 'announcement',
-      title: '📢 Test Notification',
+      title: 'Test Notification',
       message: 'Notification system is active and working correctly.',
-      authorName: 'Study Planner',
+      authorName: 'MSc IT Portal',
       priority: 'urgent',
       chimeType: 'alert',
       broadcast: false
@@ -1124,7 +1080,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       triggerWebsiteNotification({
         type: 'task',
-        title: 'Task Completed! 🎉',
+        title: 'Task Completed',
         message: `"${task.title}" has been completed and moved to Completed Tasks.`,
         chimeType: 'success',
         broadcast: true
@@ -1242,14 +1198,20 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
     );
 
-    // Cascade updated professor/teacherName to all timetable slots of this subject
+    // Cascade updated professor/code/name/color to all timetable slots of this subject
     const newProf = data.professor || data.teacherName;
-    if (newProf) {
+    if (newProf || data.code || data.name || data.color) {
       setTimetableSlots(prev =>
         prev.map(slot => {
           if (slot.subjectId === id) {
-            const updatedSlot = { ...slot, professor: newProf };
-            if (supabaseService.isAvailable()) {
+            const updatedSlot = {
+              ...slot,
+              professor: newProf || slot.professor,
+              subjectCode: data.code || slot.subjectCode,
+              subjectName: data.name || slot.subjectName,
+              color: data.color || slot.color
+            };
+            if (supabaseService.isAvailable() || cloudOnlyMode) {
               supabaseService.upsertTimetableSlot(updatedSlot);
             }
             return updatedSlot;
@@ -1795,7 +1757,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       id: generateId('notif'),
       userId: 'student',
       type: 'TASK_CREATED',
-      title: `📢 CR: ${newAnn.title}`,
+      title: `CR: ${newAnn.title}`,
       message: `By ${newAnn.authorName}${subjectObj ? ` (${subjectObj.code})` : ''}: ${newAnn.content}`,
       scheduledAt: new Date().toISOString(),
       sentAt: new Date().toISOString(),
@@ -1817,6 +1779,22 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       broadcast: true
     });
     return { success: true, data: newAnn };
+  };
+
+  const updateAnnouncement = async (annId: string, data: Partial<ClassAnnouncement>): Promise<void> => {
+    const existing = announcements.find(a => a.id === annId);
+    if (!existing) return;
+    const updated = { ...existing, ...data };
+    setAnnouncements(prev => prev.map(a => (a.id === annId ? updated : a)));
+    if (supabaseService.isAvailable() || cloudOnlyMode) {
+      await supabaseService.upsertAnnouncement(updated);
+    } else {
+      fetch(`/api/announcements/${annId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updated)
+      }).catch(() => {});
+    }
   };
 
   const deleteAnnouncement = async (annId: string, passcode?: string): Promise<{ success: boolean; error?: string } | void> => {
@@ -1994,6 +1972,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateNotificationPreferences,
         updateStudyPreferences,
         createAnnouncement,
+        updateAnnouncement,
         deleteAnnouncement,
         markAnnouncementRead,
         markAllAnnouncementsRead,

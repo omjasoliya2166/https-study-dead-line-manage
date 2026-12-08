@@ -86,7 +86,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({ onNavigate }) => {
         <div className="flex flex-col gap-2">
           {urgentTasks.length === 0 ? (
             <div className="p-3.5 text-center rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-slate-500 text-xs">
-              🎉 No urgent deadlines pending!
+              No urgent deadlines pending.
             </div>
           ) : (
             urgentTasks.map(task => {
