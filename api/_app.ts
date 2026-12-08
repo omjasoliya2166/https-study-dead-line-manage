@@ -23,21 +23,105 @@ import {
   DailyPlan
 } from '../src/types.js';
 
-// Load persistent local database from disk
-const db = loadDatabase();
-const persist = () => saveDatabase(db);
+// Lazy-load legacy database only if explicitly needed; Supabase is primary
+let _db: ReturnType<typeof loadDatabase> | null = null;
+const getLegacyDb = () => {
+  if (!_db) _db = loadDatabase();
+  return _db;
+};
+const db = new Proxy({} as ReturnType<typeof loadDatabase>, {
+  get(_target, prop) {
+    return (getLegacyDb() as any)[prop];
+  },
+  set(_target, prop, value) {
+    (getLegacyDb() as any)[prop] = value;
+    return true;
+  }
+});
+const persist = () => saveDatabase(getLegacyDb());
+
+function getEnvSupabaseConfig() {
+  const envPath = path.join(process.cwd(), '.env');
+  let url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  let anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+
+  if (fs.existsSync(envPath)) {
+    const content = fs.readFileSync(envPath, 'utf8');
+    const urlMatch = content.match(/VITE_SUPABASE_URL=["']?([^"'\r\n]+)/);
+    const keyMatch = content.match(/VITE_SUPABASE_ANON_KEY=["']?([^"'\r\n]+)/);
+    if (urlMatch) url = urlMatch[1];
+    if (keyMatch) anonKey = keyMatch[1];
+  }
+  return { url: normalizeSupabaseUrl(url), anonKey: anonKey.trim() };
+}
 
 export const app = express();
 
 // Cross-Device CORS Headers for multi-device support
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, apikey, prefer, range, x-client-info, x-supabase-api-version, accept-profile, content-profile');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(200);
   }
   next();
+});
+
+// Transparent reverse proxy to Supabase so browsers behind ISP/DNS/firewall blocks on *.supabase.co still work seamlessly
+app.use('/api/supabase', express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
+  const { url: targetBase, anonKey } = getEnvSupabaseConfig();
+  if (!targetBase) {
+    return res.status(503).json({ error: 'Supabase URL is not configured on the server.' });
+  }
+
+  const upstreamUrl = `${targetBase}${req.url}`;
+  const headers: Record<string, string> = {};
+  const passthroughHeaders = [
+    'apikey',
+    'authorization',
+    'content-type',
+    'accept',
+    'prefer',
+    'range',
+    'x-client-info',
+    'x-supabase-api-version',
+    'accept-profile',
+    'content-profile'
+  ];
+  for (const h of passthroughHeaders) {
+    const val = req.headers[h];
+    if (typeof val === 'string' && val) {
+      headers[h] = val;
+    }
+  }
+  if (!headers['apikey'] && anonKey) {
+    headers['apikey'] = anonKey;
+  }
+
+  try {
+    const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase()) && Buffer.isBuffer(req.body) && req.body.length > 0;
+    const upstreamRes = await fetch(upstreamUrl, {
+      method: req.method,
+      headers,
+      body: hasBody ? new Uint8Array(req.body) : undefined
+    });
+
+    res.status(upstreamRes.status);
+    upstreamRes.headers.forEach((value, key) => {
+      const lower = key.toLowerCase();
+      if (!['transfer-encoding', 'content-encoding', 'content-length', 'connection'].includes(lower)) {
+        res.setHeader(key, value);
+      }
+    });
+
+    const buf = Buffer.from(await upstreamRes.arrayBuffer());
+    return res.send(buf);
+  } catch (err: any) {
+    return res.status(502).json({
+      error: `Proxy could not reach Supabase (${upstreamUrl}): ${err?.message || String(err)}`
+    });
+  }
 });
 
 app.use(express.json({ limit: '1mb' }));
@@ -49,17 +133,7 @@ app.get('/api/health', (req, res) => {
 
 // --- Supabase Config API ---
 app.get('/api/config/supabase', (req, res) => {
-  const envPath = path.join(process.cwd(), '.env');
-  let url = process.env.VITE_SUPABASE_URL || '';
-  let anonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
-
-  if (fs.existsSync(envPath)) {
-    const content = fs.readFileSync(envPath, 'utf8');
-    const urlMatch = content.match(/VITE_SUPABASE_URL=["']?([^"'\r\n]+)/);
-    const keyMatch = content.match(/VITE_SUPABASE_ANON_KEY=["']?([^"'\r\n]+)/);
-    if (urlMatch) url = urlMatch[1];
-    if (keyMatch) anonKey = keyMatch[1];
-  }
+  const { url, anonKey } = getEnvSupabaseConfig();
   res.json({ url, anonKey });
 });
 

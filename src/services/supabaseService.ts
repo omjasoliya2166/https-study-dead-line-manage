@@ -1,4 +1,13 @@
-import { supabase, isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
+import {
+  supabase,
+  isSupabaseConfigured,
+  getSupabaseClient,
+  getSupabaseConfig,
+  getDirectSupabaseConfig,
+  enableSupabaseProxyFallback,
+  isUsingSupabaseProxy,
+  clearSupabaseAuthStorage
+} from '../lib/supabase';
 import {
   ActivityLog,
   ClassAnnouncement,
@@ -123,32 +132,110 @@ const mapTaskToDb = (t: Partial<Task>): any => ({
 });
 
 let isCloudReachable: boolean = false;
+let lastConnectionError: string | null = null;
 
 const getClient = () => getSupabaseClient() || supabase;
 
+const isNetworkFailure = (err: any): boolean => {
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('fetch failed') ||
+    msg.includes('network request failed') ||
+    err?.name === 'AbortError' ||
+    err?.name === 'TypeError'
+  );
+};
+
+const isJwtAuthError = (err: any): boolean => {
+  const msg = String(err?.message || '').toLowerCase();
+  const code = String(err?.code || '').toUpperCase();
+  return (
+    code === 'PGRST301' ||
+    msg.includes('jwt') ||
+    msg.includes('invalid token') ||
+    msg.includes('token is expired') ||
+    msg.includes('session_id')
+  );
+};
+
+const probeRestEndpoint = async (baseUrl: string, anonKey: string): Promise<{ ok: boolean; status?: number; networkError?: string; detail?: string }> => {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+  try {
+    const res = await fetch(`${baseUrl}/rest/v1/subjects?select=id&limit=1`, {
+      method: 'GET',
+      headers: { apikey: anonKey },
+      signal: controller?.signal
+    });
+    if (res.ok) {
+      return { ok: true, status: res.status };
+    }
+    const text = await res.text().catch(() => '');
+    return {
+      ok: false,
+      status: res.status,
+      detail: `Supabase returned HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      networkError: err?.message || 'Network request failed'
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
 
 export const supabaseService = {
-  // Verify real connectivity to Supabase
+  getLastConnectionError(): string | null {
+    return lastConnectionError;
+  },
+
+  // Verify real connectivity to Supabase (bypasses stale user JWTs and falls back to same-origin /api/supabase proxy if browser blocks *.supabase.co)
   async verifyConnection(): Promise<boolean> {
-    const client = getClient();
-    if (!isSupabaseConfigured() || !client) {
+    if (!isSupabaseConfigured()) {
       isCloudReachable = false;
+      lastConnectionError = 'Supabase URL or API key is missing in environment configuration.';
       return false;
     }
-    try {
-      const { error } = await client.from('subjects').select('id').limit(1);
-      if (error) {
-        // Any PostgREST error (PGRST125 invalid path, missing table, auth error)
-        // indicates Supabase cloud tables are not ready or URL path is invalid
-        isCloudReachable = false;
-        return false;
-      }
+
+    const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
+    const directProbe = await probeRestEndpoint(supabaseUrl, supabaseAnonKey);
+
+    if (directProbe.ok) {
+      lastConnectionError = null;
       isCloudReachable = true;
       return true;
-    } catch {
+    }
+
+    // If direct browser -> *.supabase.co failed at network/DNS/TLS level, try same-origin backend proxy
+    if (
+      directProbe.networkError &&
+      !isUsingSupabaseProxy() &&
+      typeof window !== 'undefined' &&
+      window.location?.origin
+    ) {
+      const proxyUrl = `${window.location.origin}/api/supabase`;
+      const { supabaseAnonKey: directKey } = getDirectSupabaseConfig();
+      const proxyProbe = await probeRestEndpoint(proxyUrl, directKey);
+      if (proxyProbe.ok) {
+        enableSupabaseProxyFallback();
+        lastConnectionError = null;
+        isCloudReachable = true;
+        return true;
+      }
+      lastConnectionError = `Unable to reach Supabase directly (${directProbe.networkError}) or via server proxy (${proxyProbe.networkError || proxyProbe.detail || 'failed'}).`;
       isCloudReachable = false;
       return false;
     }
+
+    lastConnectionError = directProbe.detail || directProbe.networkError || 'Unable to connect to Supabase database.';
+    isCloudReachable = false;
+    return false;
   },
 
   // Check availability
@@ -677,17 +764,37 @@ export const supabaseService = {
 
   // --- Student Auth & Profile in Supabase ---
   async loginWithSupabase(identifier: string, password: string): Promise<{ success: boolean; user?: any; error?: string }> {
-    const client = getClient();
+    let client = getClient();
     if (!client) return { success: false, error: 'Supabase is not configured' };
 
     const cleanInput = identifier.trim();
 
+    // Clear any leftover invalid session before signing in cleanly
+    const clearStaleAndRetry = async (): Promise<{ success: boolean; user?: any; error?: string } | null> => {
+      try {
+        await client!.auth.signOut({ scope: 'local' });
+      } catch {}
+      clearSupabaseAuthStorage();
+      client = getClient();
+      return null;
+    };
+
     // Admin special case: authenticate with Supabase Auth admin@mscit.edu to receive a real JWT
     if (cleanInput.toLowerCase() === 'admin' || cleanInput.toLowerCase() === 'cr admin') {
-      const { data: adminAuth, error: adminErr } = await client.auth.signInWithPassword({
+      let { data: adminAuth, error: adminErr } = await client.auth.signInWithPassword({
         email: 'admin@mscit.edu',
         password
       });
+      if (adminErr && isNetworkFailure(adminErr)) {
+        const switched = await this.verifyConnection();
+        client = getClient();
+        if (switched && client) {
+          ({ data: adminAuth, error: adminErr } = await client.auth.signInWithPassword({
+            email: 'admin@mscit.edu',
+            password
+          }));
+        }
+      }
       if (!adminErr && adminAuth.user) {
         return {
           success: true,
@@ -704,47 +811,79 @@ export const supabaseService = {
       return { success: false, error: adminErr?.message || 'Invalid admin password' };
     }
 
-    // Step 1: Check if input matches a Student ID in authorized_students table
+    // Step 1: Resolve Student ID from authorized_students table (supports Student ID or Full Name)
     let studentId = cleanInput;
     let fullName = '';
 
-    try {
-      const { data: byId } = await client
+    const lookupRoster = async (activeClient: NonNullable<typeof client>) => {
+      const { data: byId, error: byIdErr } = await activeClient
         .from('authorized_students')
         .select('student_id, full_name, is_registered')
         .ilike('student_id', cleanInput)
         .limit(1);
 
-      if (byId && byId.length > 0) {
-        studentId = byId[0].student_id;
-        fullName = byId[0].full_name;
-      } else {
-        // Step 2: Check if input matches Full Name
-        const { data: byName } = await client
-          .from('authorized_students')
-          .select('student_id, full_name, is_registered')
-          .ilike('full_name', cleanInput);
+      if (byIdErr) {
+        return { error: byIdErr };
+      }
 
-        if (byName && byName.length > 1) {
-          return {
-            success: false,
-            error: `Multiple students have the name "${cleanInput}". Please use your unique Student ID (Roll Number) to log in.`
-          };
-        } else if (byName && byName.length === 1) {
-          studentId = byName[0].student_id;
-          fullName = byName[0].full_name;
-        }
+      if (byId && byId.length > 0) {
+        return { studentId: byId[0].student_id, fullName: byId[0].full_name };
+      }
+
+      const { data: byName, error: byNameErr } = await activeClient
+        .from('authorized_students')
+        .select('student_id, full_name, is_registered')
+        .ilike('full_name', cleanInput);
+
+      if (byNameErr) {
+        return { error: byNameErr };
+      }
+
+      if (byName && byName.length > 1) {
+        return {
+          duplicateError: `Multiple students have the name "${cleanInput}". Please use your unique Student ID (Roll Number) to log in.`
+        };
+      }
+      if (byName && byName.length === 1) {
+        return { studentId: byName[0].student_id, fullName: byName[0].full_name };
+      }
+      return {};
+    };
+
+    try {
+      let lookup = await lookupRoster(client);
+      if (lookup.error && isJwtAuthError(lookup.error)) {
+        await clearStaleAndRetry();
+        if (client) lookup = await lookupRoster(client);
+      }
+      if (lookup.duplicateError) {
+        return { success: false, error: lookup.duplicateError };
+      }
+      if (lookup.studentId) {
+        studentId = lookup.studentId;
+        fullName = lookup.fullName || '';
       }
     } catch (err) {
       console.warn('Error querying authorized_students table in Supabase:', err);
     }
 
-    // Step 3: Sign in with Supabase Auth
+    // Step 2: Sign in with Supabase Auth
     const email = cleanInput.includes('@') ? cleanInput.toLowerCase() : `${studentId.toLowerCase()}@mscit.edu`;
-    const { data: authData, error: authError } = await client.auth.signInWithPassword({
+    let { data: authData, error: authError } = await client!.auth.signInWithPassword({
       email,
       password
     });
+
+    if (authError && isNetworkFailure(authError)) {
+      const switched = await this.verifyConnection();
+      client = getClient();
+      if (switched && client) {
+        ({ data: authData, error: authError } = await client.auth.signInWithPassword({
+          email,
+          password
+        }));
+      }
+    }
 
     if (authError) {
       let friendlyError = authError.message;
@@ -774,20 +913,39 @@ export const supabaseService = {
   },
 
   async registerWithSupabase(input: { studentId: string; fullName: string; password: string; registrationCode: string }): Promise<{ success: boolean; user?: any; error?: string }> {
-    const client = getClient();
+    let client = getClient();
     if (!client) return { success: false, error: 'Supabase is not configured' };
 
     const cleanId = input.studentId.trim();
     const cleanName = input.fullName.trim();
     const email = `${cleanId.toLowerCase()}@mscit.edu`;
 
-    // 1. Register confirmed student account in Supabase via RPC (avoids synthetic email domain & rate limit errors)
-    const { data: rpcData, error: rpcErr } = await client.rpc('portal_register_student', {
+    // Clear any stale local session before registering so a deleted user's JWT doesn't cause HTTP 401 PGRST301
+    try {
+      await client.auth.signOut({ scope: 'local' });
+    } catch {}
+    clearSupabaseAuthStorage();
+
+    // 1. Register confirmed student account in Supabase via RPC
+    let { data: rpcData, error: rpcErr } = await client.rpc('portal_register_student', {
       p_student_id: cleanId,
       p_full_name: cleanName,
       p_password: input.password,
       p_registration_code: input.registrationCode || 'MSCIT2026'
     });
+
+    if (rpcErr && isNetworkFailure(rpcErr)) {
+      const switched = await this.verifyConnection();
+      client = getClient();
+      if (switched && client) {
+        ({ data: rpcData, error: rpcErr } = await client.rpc('portal_register_student', {
+          p_student_id: cleanId,
+          p_full_name: cleanName,
+          p_password: input.password,
+          p_registration_code: input.registrationCode || 'MSCIT2026'
+        }));
+      }
+    }
 
     if (rpcErr) {
       return { success: false, error: rpcErr.message };
@@ -798,7 +956,7 @@ export const supabaseService = {
     }
 
     // 2. Sign in immediately so the browser holds a genuine Supabase Auth JWT session
-    const { data: authData, error: signInErr } = await client.auth.signInWithPassword({
+    const { data: authData, error: signInErr } = await client!.auth.signInWithPassword({
       email,
       password: input.password
     });
@@ -822,14 +980,31 @@ export const supabaseService = {
   },
 
   async resetPasswordWithSupabase(input: { identifier: string; registrationCode: string; newPassword: string }): Promise<{ success: boolean; error?: string }> {
-    const client = getClient();
+    let client = getClient();
     if (!client) return { success: false, error: 'Supabase is not configured' };
 
-    const { data: rpcData, error: rpcErr } = await client.rpc('portal_reset_password', {
+    try {
+      await client.auth.signOut({ scope: 'local' });
+    } catch {}
+    clearSupabaseAuthStorage();
+
+    let { data: rpcData, error: rpcErr } = await client.rpc('portal_reset_password', {
       p_identifier: input.identifier.trim(),
       p_registration_code: input.registrationCode.trim(),
       p_new_password: input.newPassword
     });
+
+    if (rpcErr && isNetworkFailure(rpcErr)) {
+      const switched = await this.verifyConnection();
+      client = getClient();
+      if (switched && client) {
+        ({ data: rpcData, error: rpcErr } = await client.rpc('portal_reset_password', {
+          p_identifier: input.identifier.trim(),
+          p_registration_code: input.registrationCode.trim(),
+          p_new_password: input.newPassword
+        }));
+      }
+    }
 
     if (rpcErr) {
       return { success: false, error: rpcErr.message };

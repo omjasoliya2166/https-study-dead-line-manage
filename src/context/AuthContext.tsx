@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
+import { isSupabaseConfigured, getSupabaseClient, clearSupabaseAuthStorage } from '../lib/supabase';
 import { supabaseService } from '../services/supabaseService';
 
 export interface StudentProfile {
@@ -90,53 +90,72 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     let mounted = true;
+    let unsubscribeAuth: (() => void) | undefined;
 
-    client.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      const authUser = data?.session?.user;
-      if (authUser) {
-        const restored = mapAuthUserToProfile(authUser);
-        setUser(restored);
-        if (restored.role === 'cr_admin') {
-          setIsAdminOverride(true);
-          setIsAdminLocked(false);
+    const restoreSession = async () => {
+      try {
+        await supabaseService.verifyConnection();
+        const activeClient = getSupabaseClient() || client;
+        const { data } = await activeClient.auth.getSession();
+        if (!mounted) return;
+        const authUser = data?.session?.user;
+        if (authUser) {
+          // Verify that the cached JWT user still exists in Supabase auth.users
+          const { data: userCheck, error: userErr } = await activeClient.auth.getUser();
+          if (!mounted) return;
+          if (userErr || !userCheck?.user) {
+            try { await activeClient.auth.signOut({ scope: 'local' }); } catch {}
+            clearSupabaseAuthStorage();
+            setUser(null);
+            setIsAdminOverride(false);
+            setShowAuthModal(true);
+          } else {
+            const restored = mapAuthUserToProfile(userCheck.user);
+            setUser(restored);
+            if (restored.role === 'cr_admin') {
+              setIsAdminOverride(true);
+              setIsAdminLocked(false);
+            }
+            setShowAuthModal(false);
+          }
+        } else {
+          setUser(null);
+          setIsAdminOverride(false);
+          setShowAuthModal(true);
         }
-        setShowAuthModal(false);
-      } else {
-        setUser(null);
-        setIsAdminOverride(false);
-        setShowAuthModal(true);
-      }
-      setIsLoading(false);
-    }).catch(() => {
-      if (mounted) {
-        setUser(null);
-        setShowAuthModal(true);
-        setIsLoading(false);
-      }
-    });
 
-    const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
-      if (!mounted) return;
-      if (session?.user) {
-        const profile = mapAuthUserToProfile(session.user);
-        setUser(profile);
-        if (profile.role === 'cr_admin') {
-          setIsAdminOverride(true);
-          setIsAdminLocked(false);
+        const { data: authListener } = activeClient.auth.onAuthStateChange((_event, session) => {
+          if (!mounted) return;
+          if (session?.user) {
+            const profile = mapAuthUserToProfile(session.user);
+            setUser(profile);
+            if (profile.role === 'cr_admin') {
+              setIsAdminOverride(true);
+              setIsAdminLocked(false);
+            }
+            setShowAuthModal(false);
+          } else {
+            setUser(null);
+            setIsAdminOverride(false);
+            setIsAdminLocked(false);
+            setShowAuthModal(true);
+          }
+        });
+        unsubscribeAuth = () => authListener?.subscription?.unsubscribe();
+      } catch {
+        if (mounted) {
+          setUser(null);
+          setShowAuthModal(true);
         }
-        setShowAuthModal(false);
-      } else {
-        setUser(null);
-        setIsAdminOverride(false);
-        setIsAdminLocked(false);
-        setShowAuthModal(true);
+      } finally {
+        if (mounted) setIsLoading(false);
       }
-    });
+    };
+    restoreSession();
 
     return () => {
       mounted = false;
-      authListener?.subscription?.unsubscribe();
+      unsubscribeAuth?.();
     };
   }, []);
 
@@ -179,7 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const isCloudLive = await supabaseService.verifyConnection();
     if (!isCloudLive) {
-      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
+      return { success: false, error: supabaseService.getLastConnectionError() || 'Unable to connect to Supabase database.' };
     }
 
     const cloudRes = await supabaseService.loginWithSupabase(cleanInput, passwordInput);
@@ -221,7 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const isCloudLive = await supabaseService.verifyConnection();
     if (!isCloudLive) {
-      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
+      return { success: false, error: supabaseService.getLastConnectionError() || 'Unable to connect to Supabase database.' };
     }
 
     const cloudRes = await supabaseService.registerWithSupabase({
@@ -264,7 +283,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const isCloudLive = await supabaseService.verifyConnection();
     if (!isCloudLive) {
-      return { success: false, error: 'Cannot reach Supabase database. Please check your internet connection.' };
+      return { success: false, error: supabaseService.getLastConnectionError() || 'Unable to connect to Supabase database.' };
     }
     const cloudReset = await supabaseService.resetPasswordWithSupabase({
       identifier: cleanInput,

@@ -24,7 +24,7 @@ export const normalizeSupabaseUrl = (rawUrl: string): string => {
       // Standard Supabase domain: must only have the host origin, without /rest/v1 or trailing slash
       return `https://${parsed.host}`;
     }
-    // Self-hosted: strip trailing /rest/v1 or /auth/v1 or /storage/v1
+    // Self-hosted or proxy URL: preserve base path, strip /rest/v1 or /auth/v1 or /storage/v1
     const cleanPath = parsed.pathname.replace(/\/(rest|auth|storage)\/v1\/?$/i, '').replace(/\/+$/, '');
     return `${parsed.origin}${cleanPath}`;
   } catch {
@@ -32,7 +32,12 @@ export const normalizeSupabaseUrl = (rawUrl: string): string => {
   }
 };
 
-export const getSupabaseConfig = () => {
+let useProxyFallback = false;
+let clientInstance: SupabaseClient | null = null;
+let lastUrl = '';
+let lastKey = '';
+
+export const getDirectSupabaseConfig = () => {
   // Always authorize automatically from application environment config;
   // purge any legacy custom credentials stored in localStorage.
   try {
@@ -48,8 +53,28 @@ export const getSupabaseConfig = () => {
   return { supabaseUrl, supabaseAnonKey };
 };
 
+export const getSupabaseConfig = () => {
+  const direct = getDirectSupabaseConfig();
+  if (useProxyFallback && typeof window !== 'undefined' && window.location?.origin) {
+    return {
+      supabaseUrl: `${window.location.origin}/api/supabase`,
+      supabaseAnonKey: direct.supabaseAnonKey
+    };
+  }
+  return direct;
+};
+
+export const enableSupabaseProxyFallback = () => {
+  if (!useProxyFallback) {
+    useProxyFallback = true;
+    clientInstance = null;
+  }
+};
+
+export const isUsingSupabaseProxy = () => useProxyFallback;
+
 export const isSupabaseConfigured = (): boolean => {
-  const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
+  const { supabaseUrl, supabaseAnonKey } = getDirectSupabaseConfig();
   return Boolean(
     supabaseUrl &&
     supabaseAnonKey &&
@@ -58,9 +83,29 @@ export const isSupabaseConfigured = (): boolean => {
   );
 };
 
-let clientInstance: SupabaseClient | null = null;
-let lastUrl = '';
-let lastKey = '';
+const getProjectStorageKey = (): string => {
+  const { supabaseUrl } = getDirectSupabaseConfig();
+  try {
+    const ref = new URL(supabaseUrl).hostname.split('.')[0];
+    return `sb-${ref}-auth-token`;
+  } catch {
+    return 'sb-portal-auth-token';
+  }
+};
+
+export const clearSupabaseAuthStorage = () => {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('sb-') || k.includes('supabase.auth'))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+  } catch {}
+};
 
 export const getSupabaseClient = (): SupabaseClient | null => {
   const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
@@ -73,7 +118,8 @@ export const getSupabaseClient = (): SupabaseClient | null => {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-      },
+        storageKey: getProjectStorageKey()
+      }
     });
   }
   return clientInstance;
