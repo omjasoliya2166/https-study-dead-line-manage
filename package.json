@@ -1,15 +1,14 @@
 {
-  "name": "react-example",
+  "name": "study-deadline-portal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "start": "node dist/server.cjs",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "dev": "node server/server.js",
+    "build": "vite build --config client/vite.config.js",
+    "start": "node server/server.js --prod",
+    "preview": "vite preview --config client/vite.config.js",
+    "lint": "node --check server/server.js && node --check server/app.js && node --check server/database.js && node --check server/index.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -23,18 +22,10 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "react-example": "file:",
     "vite": "^6.2.3"
   },
   "devDependencies": {
-    "@types/canvas-confetti": "^1.9.0",
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
-    "tailwindcss": "^4.1.14",
-    "tsx": "^4.21.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "tailwindcss": "^4.1.14"
   }
 }
